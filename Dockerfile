@@ -9,8 +9,9 @@ COPY shared/package.json shared/
 COPY server/package.json server/
 COPY client/package.json client/
 
-# Install dependencies
-RUN npm ci
+# Install dependencies. No install scripts: bcrypt and better-sqlite3 ship musl prebuilds, but npm
+# would still run node-gyp for better-sqlite3 (needs Python), and the build itself needs no scripts.
+RUN npm ci --ignore-scripts
 
 # Copy source code
 COPY shared/ shared/
@@ -32,8 +33,9 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 
-# Install production dependencies only
-RUN npm ci --omit=dev
+# Install production dependencies only, then fail the build if a native module has no usable binary
+RUN npm ci --omit=dev --ignore-scripts && \
+    node -e "new (require('better-sqlite3'))(':memory:').close(); require('bcrypt').hashSync('x', 4)"
 
 # Copy built artifacts
 COPY --from=builder /app/shared/dist shared/dist

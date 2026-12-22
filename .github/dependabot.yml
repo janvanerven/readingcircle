@@ -4,7 +4,23 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint supports TypeScript <6.1.0, so a newer major fails "npm ci" (ERESOLVE)
+      # and lint. Lift this once typescript-eslint's peer range includes it.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
+      # ESLint and its plugins depend on each other's majors, so always bump them in one PR.
+      # Listed first: a dependency joins the first group that matches it.
+      eslint:
+        patterns:
+          - eslint
+          - "@eslint/*"
+          - "eslint-*"
+          - typescript-eslint
+          - "@typescript-eslint/*"
+          - globals
       minor-and-patch:
         update-types:
           - minor
