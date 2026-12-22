@@ -10,8 +10,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@readingcircle/shared': path.resolve(__dirname, '../shared/src/index.ts'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@readingcircle/shared': path.resolve(import.meta.dirname, '../shared/src/index.ts'),
     },
   },
   server: {

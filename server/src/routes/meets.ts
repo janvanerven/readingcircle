@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { authenticate, requireSetupComplete, requireAdmin } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
 import { eq, and, sql, inArray } from 'drizzle-orm';
@@ -386,7 +386,7 @@ meetRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
     if (location && location.length > 500) throw new AppError(400, 'Location must be under 500 characters');
     if (description && description.length > 2000) throw new AppError(400, 'Description must be under 2000 characters');
 
-    const id = uuid();
+    const id = randomUUID();
     const now = new Date().toISOString();
 
     db.insert(schema.meets).values({
@@ -679,7 +679,7 @@ meetRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
           continue;
         }
 
-        const meetId = uuid();
+        const meetId = randomUUID();
 
         db.insert(schema.meets).values({
           id: meetId,
@@ -691,7 +691,7 @@ meetRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
         }).run();
 
         db.insert(schema.meetCandidates).values({
-          id: uuid(),
+          id: randomUUID(),
           meetId,
           bookId: book.id,
           addedBy: req.user!.id,
@@ -743,7 +743,7 @@ meetRoutes.post('/:id/candidates', (req: Request, res: Response, next: NextFunct
       throw new AppError(409, 'This book is already a candidate in this meet');
     }
 
-    const id = uuid();
+    const id = randomUUID();
     db.insert(schema.meetCandidates).values({
       id,
       meetId: req.params.id as string,
@@ -936,7 +936,7 @@ meetRoutes.post('/:id/votes', (req: Request, res: Response, next: NextFunction) 
       for (const vote of votes) {
         if (vote.points > 0) {
           db.insert(schema.meetCandidateVotes).values({
-            id: uuid(),
+            id: randomUUID(),
             meetId: req.params.id as string,
             candidateId: vote.candidateId,
             userId: req.user!.id,
@@ -1068,7 +1068,7 @@ meetRoutes.post('/:id/date-options', (req: Request, res: Response, next: NextFun
       throw new AppError(400, 'Invalid date/time value');
     }
 
-    const id = uuid();
+    const id = randomUUID();
     db.insert(schema.meetDateOptions).values({
       id,
       meetId: req.params.id as string,
@@ -1150,7 +1150,7 @@ meetRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
             .run();
         } else {
           db.insert(schema.meetDateVotes).values({
-            id: uuid(),
+            id: randomUUID(),
             dateOptionId: vote.dateOptionId,
             userId: req.user!.id,
             availability: vote.availability as AvailabilityStatus,
@@ -1269,7 +1269,7 @@ meetRoutes.post('/:id/top5', (req: Request, res: Response, next: NextFunction) =
 
       for (const entry of entries) {
         db.insert(schema.meetTop5).values({
-          id: uuid(),
+          id: randomUUID(),
           meetId: req.params.id as string,
           userId: req.user!.id,
           bookId: entry.bookId,

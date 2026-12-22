@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { APP_URL } from '../config';
 
 function escapeHtml(str: string): string {
@@ -19,9 +19,9 @@ export function isSmtpConfigured(): boolean {
   return !!process.env.SMTP_HOST;
 }
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
-function getTransporter(): nodemailer.Transporter {
+function getTransporter(): Transporter {
   if (!transporter) {
     const host = process.env.SMTP_HOST;
     if (!host) {

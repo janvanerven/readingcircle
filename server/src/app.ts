@@ -55,6 +55,11 @@ export function createApp() {
   // Admin imports can hold up to 500 rows, so they get a larger body limit
   app.use(['/api/books/import', '/api/meets/import', '/api/import-jobs'], express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '100kb' }));
+  // Express 5 leaves req.body undefined when nothing was parsed; routes destructure it
+  app.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
   app.use(cookieParser());
 
   // API Routes
@@ -67,7 +72,7 @@ export function createApp() {
   app.use('/api/import-jobs', importJobRoutes);
 
   // API 404 handler — must come before SPA wildcard
-  app.all('/api/*', (_req, res) => {
+  app.all('/api/{*splat}', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });
 
@@ -75,8 +80,9 @@ export function createApp() {
   if (process.env.NODE_ENV === 'production') {
     const clientPath = path.join(__dirname, '../../client/dist');
     app.use(express.static(clientPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(clientPath, 'index.html'));
+    app.get('/{*splat}', (_req, res) => {
+      // With a root, dot directories above the app don't make send() answer 404
+      res.sendFile('index.html', { root: clientPath });
     });
   }
 

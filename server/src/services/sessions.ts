@@ -1,4 +1,4 @@
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { eq, lt } from 'drizzle-orm';
 import { db, schema, sqlite } from '../db';
 import { generateRefreshToken, deriveNextRefreshToken, hashRefreshToken } from '../utils/tokens';
@@ -9,7 +9,7 @@ export const REFRESH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const REUSE_GRACE_MS = 10 * 1000;
 
 function insertSession(userId: string, familyId: string, token: string): string {
-  const id = uuid();
+  const id = randomUUID();
   const now = Date.now();
   db.insert(schema.refreshSessions).values({
     id,
@@ -36,7 +36,7 @@ function revokeFamily(familyId: string): void {
 export function createSession(userId: string): string {
   pruneExpiredSessions();
   const token = generateRefreshToken();
-  insertSession(userId, uuid(), token);
+  insertSession(userId, randomUUID(), token);
   return token;
 }
 

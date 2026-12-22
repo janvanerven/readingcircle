@@ -1,4 +1,4 @@
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { db, schema, sqlite } from '../db';
 import { eq, sql } from 'drizzle-orm';
@@ -53,7 +53,7 @@ export async function seedAdmin(): Promise<void> {
   const passwordHash = await hashPassword(password);
 
   db.insert(schema.users).values({
-    id: uuid(),
+    id: randomUUID(),
     username,
     email: '',
     passwordHash,
@@ -195,7 +195,7 @@ export async function createInvitation(
   if (!inviter) throw new AppError(500, 'Inviter not found');
 
   db.insert(schema.invitations).values({
-    id: uuid(),
+    id: randomUUID(),
     email: normalizedEmail,
     token,
     invitedBy: invitedById,
@@ -245,7 +245,7 @@ export async function registerWithInvitation(token: string, username: string, pa
   const passwordHash = await hashPassword(password);
 
   const now = new Date().toISOString();
-  const userId = uuid();
+  const userId = randomUUID();
 
   // Use a synchronous transaction to prevent TOCTOU race on invitation use
   const register = sqlite.transaction(() => {

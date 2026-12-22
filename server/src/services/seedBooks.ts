@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { parseCsv } from '@readingcircle/shared';
 import { db, schema, sqlite } from '../db';
 import { bookKey, isValidCoverUrl, validateBookFields } from '../lib/books';
@@ -89,7 +89,7 @@ function applySeed(): void {
       }
 
       db.insert(schema.books).values({
-        id: uuid(),
+        id: randomUUID(),
         ...fields,
         coverUrl: isValidCoverUrl(coverUrl) ? coverUrl : null,
         addedBy: admin.id,

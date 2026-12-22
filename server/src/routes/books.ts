@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
 import { rateLimit } from 'express-rate-limit';
@@ -206,7 +206,7 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
     const trimmedTitle: string = title.trim();
     const trimmedAuthor: string = author.trim();
     const now = new Date().toISOString();
-    const id = uuid();
+    const id = randomUUID();
 
     db.insert(schema.books).values({
       id,
@@ -382,7 +382,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
     if (!content?.trim()) throw new AppError(400, 'Comment content is required');
     if (content.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
 
-    const id = uuid();
+    const id = randomUUID();
     const now = new Date().toISOString();
 
     db.insert(schema.bookComments).values({
@@ -443,7 +443,7 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
           }
 
           db.insert(schema.books).values({
-            id: uuid(),
+            id: randomUUID(),
             title: row.title.trim(),
             author: row.author.trim(),
             year: row.year?.trim() || null,

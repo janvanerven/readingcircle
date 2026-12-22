@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     // Test against the shared sources, so no build is needed first
-    alias: { '@readingcircle/shared': path.resolve(__dirname, '../shared/src/index.ts') },
+    alias: { '@readingcircle/shared': path.resolve(import.meta.dirname, '../shared/src/index.ts') },
   },
   test: {
     include: ['test/**/*.test.ts'],

@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction, CookieOptions } from 'express';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { rateLimit } from 'express-rate-limit';
 import { login, refreshAccessToken, setupAccount, registerWithInvitation, validateInvitation, signAccessToken } from '../services/auth';
 import { authenticate, requireSetupComplete } from '../middleware/auth';
@@ -277,7 +277,7 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
           .run();
 
         db.insert(schema.passwordResetTokens).values({
-          id: uuid(),
+          id: randomUUID(),
           userId: user.id,
           token,
           expiresAt,

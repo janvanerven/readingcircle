@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'util';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import type {
   BookLookupResult,
   ImportBookFields,
@@ -141,7 +141,7 @@ export function createImportJob(rows: unknown, createdBy: string): ImportJob {
     .get();
   if (active) throw new AppError(409, 'Another import is still running. Wait for it to finish or cancel it first.');
 
-  const jobId = uuid();
+  const jobId = randomUUID();
   const now = new Date().toISOString();
   sqlite.transaction(() => {
     db.insert(schema.importJobs).values({
@@ -154,7 +154,7 @@ export function createImportJob(rows: unknown, createdBy: string): ImportJob {
     }).run();
     inputs.forEach((input, position) => {
       db.insert(schema.importJobRows).values({
-        id: uuid(),
+        id: randomUUID(),
         jobId,
         position,
         input,
@@ -301,7 +301,7 @@ export function commitImportJob(jobId: string, userId: string): ImportJobCommitR
 
       try {
         db.insert(schema.books).values({
-          id: uuid(),
+          id: randomUUID(),
           ...resolved,
           addedBy: userId,
           createdAt: now,
