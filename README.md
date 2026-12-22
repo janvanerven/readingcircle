@@ -64,6 +64,8 @@ docker run -d \
 
 ### Using Docker Compose
 
+A commented example with all common options is in [`docker-compose.example.yml`](docker-compose.example.yml). The minimal version:
+
 Create a `docker-compose.yml`:
 
 ```yaml

@@ -1,0 +1,77 @@
+# Reading Circle — Docker Compose example
+#
+# 1. Copy this file to docker-compose.yml
+# 2. Create a .env file next to it with your secrets (see the list at the bottom)
+# 3. docker compose up -d
+#
+# Generate each secret with:  openssl rand -hex 32
+
+services:
+  readingcircle:
+    image: jvanerven/readingcircle:latest
+    container_name: readingcircle
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      # The SQLite database lives here. Back this volume up.
+      - readingcircle-data:/app/data
+      # Optional: start a new installation with your own book list.
+      # Applied once, only while the reading list is empty.
+      # - ./books.csv:/app/server/seed/books.csv:ro
+    environment:
+      # --- Required ---
+      # Two different random strings of at least 32 characters.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env}
+      # Initial admin account, created on first startup only.
+      # Password: 8+ characters with upper, lower, number and special character.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+
+      # --- Address ---
+      # The address people type in their browser. The scheme matters:
+      #   https://  -> secure login cookie and HSTS (use this behind a TLS proxy)
+      #   http://   -> works on a plain-HTTP home network
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      # Set to 1 when a reverse proxy (Traefik, nginx, Caddy) sits in front,
+      # so rate limiting sees each visitor's own IP address.
+      # TRUST_PROXY: 1
+
+      # --- Email (optional) ---
+      # Without SMTP, the admin page shows a copyable invite link instead,
+      # and password-reset emails cannot be sent.
+      # SMTP_HOST: smtp.example.com
+      # SMTP_PORT: 587
+      # SMTP_SECURE: "false"        # "true" for port 465
+      # SMTP_USER: ${SMTP_USER}
+      # SMTP_PASS: ${SMTP_PASS}
+      # SMTP_FROM: readingcircle@example.com
+
+      # --- Books (optional) ---
+      # SEED_BOOKS: "false"         # never apply the seed file
+
+    # --- Behind Traefik ---
+    # Remove the "ports" section above, set APP_URL to your https:// address
+    # and TRUST_PROXY to 1, then uncomment:
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.readingcircle.rule=Host(`readingcircle.example.com`)"
+    #   - "traefik.http.routers.readingcircle.entrypoints=websecure"
+    #   - "traefik.http.routers.readingcircle.tls.certresolver=letsencrypt"
+    #   - "traefik.http.services.readingcircle.loadbalancer.server.port=3000"
+    # networks:
+    #   - traefik
+
+volumes:
+  readingcircle-data:
+
+# networks:
+#   traefik:
+#     external: true
+
+# --- .env ---
+# JWT_SECRET=<openssl rand -hex 32>
+# JWT_REFRESH_SECRET=<openssl rand -hex 32>
+# ADMIN_PASSWORD=<a strong password>
+# APP_URL=https://readingcircle.example.com
