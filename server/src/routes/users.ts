@@ -1,15 +1,17 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
+import { revokeUserSessions } from '../services/sessions';
 
 export const userRoutes = Router();
 
 userRoutes.use(authenticate);
 userRoutes.use(requireSetupComplete);
 
-// List all circle members (basic info — email only visible to admins)
+// List all circle members (basic info — email only visible to admins).
+// Removed members are left out unless an admin asks for them with ?includeDisabled=true.
 userRoutes.get('/', (req: Request, res: Response) => {
   const users = db.select({
     id: schema.users.id,
@@ -18,14 +20,15 @@ userRoutes.get('/', (req: Request, res: Response) => {
     isAdmin: schema.users.isAdmin,
     isTemporary: schema.users.isTemporary,
     createdAt: schema.users.createdAt,
-  }).from(schema.users).all();
+    disabledAt: schema.users.disabledAt,
+  }).from(schema.users).all().map(({ disabledAt, ...u }) => ({ ...u, disabled: !!disabledAt }));
 
   if (!req.user?.isAdmin) {
-    res.json(users.map(({ email: _email, isTemporary: _isTemp, ...rest }) => rest));
+    res.json(users.filter(u => !u.disabled).map(({ email: _email, isTemporary: _isTemp, disabled: _disabled, ...rest }) => rest));
     return;
   }
 
-  res.json(users);
+  res.json(req.query.includeDisabled === 'true' ? users : users.filter(u => !u.disabled));
 });
 
 // Public member profiles with host count and read book count
@@ -35,7 +38,7 @@ userRoutes.get('/profiles', (_req: Request, res: Response) => {
     username: schema.users.username,
     isAdmin: schema.users.isAdmin,
   }).from(schema.users)
-    .where(eq(schema.users.isTemporary, false))
+    .where(and(eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`))
     .all();
 
   // Batch: host counts in one query
@@ -171,12 +174,14 @@ userRoutes.patch('/:id/admin', requireAdmin, (req: Request, res: Response, next:
 
     const user = db.select().from(schema.users).where(eq(schema.users.id, id)).get();
     if (!user) throw new AppError(404, 'User not found');
+    if (user.disabledAt) throw new AppError(400, 'This member has been removed');
 
     // A2: Increment tokenVersion to invalidate existing refresh tokens
     db.update(schema.users)
       .set({ isAdmin: !user.isAdmin, tokenVersion: user.tokenVersion + 1, updatedAt: new Date().toISOString() })
       .where(eq(schema.users.id, id))
       .run();
+    revokeUserSessions(id);
 
     res.json({ id, isAdmin: !user.isAdmin });
   } catch (err) {
@@ -184,7 +189,18 @@ userRoutes.patch('/:id/admin', requireAdmin, (req: Request, res: Response, next:
   }
 });
 
-// Remove user
+// Usernames are unique, so a removed member gives theirs up for whoever registers next. The suffix
+// can't be typed: parentheses don't pass isValidUsername.
+function removedUsername(username: string): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${username} (removed)` : `${username} (removed ${n})`;
+    const taken = db.select({ id: schema.users.id }).from(schema.users)
+      .where(sql`lower(${schema.users.username}) = lower(${name})`).get();
+    if (!taken) return name;
+  }
+}
+
+// Remove user: erased if nothing refers to them, otherwise deactivated so their history keeps a name
 userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = req.params.id as string;
@@ -195,18 +211,45 @@ userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: Next
 
     const user = db.select().from(schema.users).where(eq(schema.users.id, id)).get();
     if (!user) throw new AppError(404, 'User not found');
+    if (user.disabledAt) throw new AppError(400, 'This member has already been removed');
 
-    // A10: Check if user hosts any meets
-    const hostedMeets = db.select({ id: schema.meets.id })
+    // A10: An active meet needs a host; finished ones just keep the name
+    const activeMeet = db.select({ id: schema.meets.id })
       .from(schema.meets)
-      .where(eq(schema.meets.hostId, id))
-      .all();
-    if (hostedMeets.length > 0) {
-      throw new AppError(400, 'Cannot remove user who is hosting meets. Reassign or delete their meets first.');
+      .where(and(eq(schema.meets.hostId, id), inArray(schema.meets.phase, ['draft', 'voting', 'reading'])))
+      .get();
+    if (activeMeet) {
+      throw new AppError(400, 'Cannot remove a user who is hosting active meets. Reassign or cancel their active meets first.');
     }
 
-    db.delete(schema.users).where(eq(schema.users.id, id)).run();
-    res.json({ ok: true });
+    const removeUser = sqlite.transaction((): boolean => {
+      try {
+        db.delete(schema.users).where(eq(schema.users.id, id)).run();
+        return false;
+      } catch (err) {
+        // The foreign keys tell us whether the user has history, whichever table it is in
+        if ((err as { code?: string }).code !== 'SQLITE_CONSTRAINT_FOREIGNKEY') throw err;
+      }
+
+      const now = new Date().toISOString();
+      db.update(schema.users)
+        .set({
+          username: removedUsername(user.username),
+          disabledAt: now,
+          email: '', // frees the address for a new invitation
+          isAdmin: false,
+          tokenVersion: user.tokenVersion + 1,
+          updatedAt: now,
+        })
+        .where(eq(schema.users.id, id))
+        .run();
+      db.delete(schema.passwordResetTokens).where(eq(schema.passwordResetTokens.userId, id)).run();
+      revokeUserSessions(id);
+      return true;
+    });
+
+    const disabled = removeUser();
+    res.json({ ok: true, disabled });
   } catch (err) {
     next(err);
   }

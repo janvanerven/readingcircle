@@ -1,16 +1,16 @@
 # Stage 1: Build
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 # Copy package files
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY client/package.json client/
 
 # Install dependencies
-RUN npm install
+RUN npm ci
 
 # Copy source code
 COPY shared/ shared/
@@ -23,21 +23,22 @@ RUN npm run build -w shared && \
     npm run build -w client
 
 # Stage 2: Production
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
 # Copy package files
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 
 # Install production dependencies only
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 # Copy built artifacts
 COPY --from=builder /app/shared/dist shared/dist
 COPY --from=builder /app/server/dist server/dist
+COPY --from=builder /app/server/seed server/seed
 COPY --from=builder /app/client/dist client/dist
 
 # Create non-root user and data directory
@@ -52,6 +53,8 @@ ENV PORT=3000
 EXPOSE 3000
 
 VOLUME ["/app/data"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:${PORT:-3000}/ || exit 1
 
 # Fix permissions on mounted volumes, then drop to non-root
 CMD chown -R appuser:appgroup /app/data && exec su-exec appuser node server/dist/index.js

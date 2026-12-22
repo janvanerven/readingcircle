@@ -1,4 +1,5 @@
 import { sqliteTable, text, integer, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import type { BookLookupResult, ImportBookFields, ImportJobRow } from '@readingcircle/shared';
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -11,6 +12,7 @@ export const users = sqliteTable('users', {
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   locale: text('locale').notNull().default('en'),
+  disabledAt: text('disabled_at'),
 });
 
 export const invitations = sqliteTable('invitations', {
@@ -55,6 +57,7 @@ export const meets = sqliteTable('meets', {
   location: text('location'),
   description: text('description'),
   votingPointsRevealed: integer('voting_points_revealed', { mode: 'boolean' }).notNull().default(false),
+  votingNotifiedAt: text('voting_notified_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -109,6 +112,20 @@ export const passwordResetTokens = sqliteTable('password_reset_tokens', {
   createdAt: text('created_at').notNull(),
 });
 
+// Server-side refresh sessions: rotated on every refresh, grouped per login in a family
+export const refreshSessions = sqliteTable('refresh_sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  familyId: text('family_id').notNull(),
+  createdAt: text('created_at').notNull(),
+  expiresAt: text('expires_at').notNull(),
+  usedAt: text('used_at'),
+  replacedBy: text('replaced_by'),
+}, (table) => [
+  uniqueIndex('refresh_session_token_hash_unique').on(table.tokenHash),
+]);
+
 export const meetTop5 = sqliteTable('meet_top5', {
   id: text('id').primaryKey(),
   meetId: text('meet_id').notNull().references(() => meets.id, { onDelete: 'cascade' }),
@@ -118,3 +135,34 @@ export const meetTop5 = sqliteTable('meet_top5', {
 }, (table) => [
   uniqueIndex('meet_user_rank_unique').on(table.meetId, table.userId, table.rank),
 ]);
+
+export const importJobs = sqliteTable('import_jobs', {
+  id: text('id').primaryKey(),
+  status: text('status', { enum: ['pending', 'running', 'review', 'committed', 'cancelled', 'failed'] }).notNull().default('pending'),
+  total: integer('total').notNull(),
+  processed: integer('processed').notNull().default(0),
+  createdBy: text('created_by').notNull().references(() => users.id),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const importJobRows = sqliteTable('import_job_rows', {
+  id: text('id').primaryKey(),
+  jobId: text('job_id').notNull().references(() => importJobs.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  input: text('input', { mode: 'json' }).$type<ImportJobRow['input']>().notNull(),
+  resolved: text('resolved', { mode: 'json' }).$type<ImportBookFields>().notNull(),
+  status: text('status', {
+    enum: ['pending', 'matched', 'ambiguous', 'not_found', 'duplicate', 'skipped', 'imported', 'error'],
+  }).notNull().default('pending'),
+  confidence: text('confidence', { enum: ['exact', 'close', 'weak'] }),
+  candidates: text('candidates', { mode: 'json' }).$type<BookLookupResult[]>().notNull(),
+  message: text('message'),
+  attempts: integer('attempts').notNull().default(0),
+});
+
+// Small facts about this installation, such as whether the book seed was applied
+export const appMeta = sqliteTable('app_meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});

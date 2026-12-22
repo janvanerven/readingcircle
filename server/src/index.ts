@@ -1,90 +1,31 @@
 import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
-import { rateLimit } from 'express-rate-limit';
-import path from 'path';
+import { APP_URL, APP_USES_HTTPS } from './config';
+import { createApp } from './app';
 import { seedAdmin, initDummyHash } from './services/auth';
-import { authRoutes } from './routes/auth';
-import { userRoutes } from './routes/users';
-import { bookRoutes } from './routes/books';
-import { meetRoutes } from './routes/meets';
-import { invitationRoutes } from './routes/invitations';
-import { exportRoutes } from './routes/export';
-import { errorHandler } from './middleware/error';
+import { pruneExpiredSessions } from './services/sessions';
+import { resumeImportJobs } from './services/importJobs';
+import { seedBooks } from './services/seedBooks';
 import { initializeDatabase } from './db/init';
 import { sqlite } from './db';
 
-const app = express();
+const app = createApp();
 const PORT = parseInt(process.env.PORT || '3000', 10);
-
-// Trust first proxy (nginx)
-app.set('trust proxy', 'loopback');
-
-// Security headers
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-      imgSrc: ["'self'", 'https://*.openlibrary.org', 'https://archive.org', 'https://*.archive.org', 'data:'],
-      fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-      connectSrc: ["'self'", 'https://fonts.googleapis.com', 'https://fonts.gstatic.com'],
-    },
-  },
-}));
-
-// Global rate limit
-app.use(rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 200,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many requests, please try again later' },
-}));
-
-// Middleware
-app.use(cors({
-  origin: process.env.NODE_ENV === 'production' ? false : 'http://localhost:5173',
-  credentials: true,
-}));
-app.use(express.json({ limit: '100kb' }));
-app.use(cookieParser());
-
-// API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/books', bookRoutes);
-app.use('/api/meets', meetRoutes);
-app.use('/api/invitations', invitationRoutes);
-app.use('/api/export', exportRoutes);
-
-// API 404 handler — must come before SPA wildcard
-app.all('/api/*', (_req, res) => {
-  res.status(404).json({ error: 'Not found' });
-});
-
-// Serve static files in production
-if (process.env.NODE_ENV === 'production') {
-  const clientPath = path.join(__dirname, '../../client/dist');
-  app.use(express.static(clientPath));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(clientPath, 'index.html'));
-  });
-}
-
-// Error handler
-app.use(errorHandler);
 
 // Initialize
 async function start() {
   initializeDatabase(sqlite);
+  pruneExpiredSessions();
   await initDummyHash();
   await seedAdmin();
-  const server = app.listen(PORT, '0.0.0.0', () => {
+  seedBooks();
+  resumeImportJobs();
+  const server = app.listen(PORT, '0.0.0.0', (error) => {
+    // Express 5 reports listen errors (e.g. port in use) here instead of throwing
+    if (error) throw error;
     console.log(`Reading Circle server running on port ${PORT}`);
+    if (!APP_USES_HTTPS) {
+      console.warn(`WARNING: running without HTTPS (APP_URL is ${APP_URL}). Set APP_URL to an https:// address if the app is served over HTTPS.`);
+    }
   });
 
   const shutdown = () => {

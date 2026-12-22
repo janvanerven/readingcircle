@@ -1,11 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { authenticate, requireAdmin } from '../middleware/auth';
+import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema } from '../db';
 import { eq, sql } from 'drizzle-orm';
 
 export const exportRoutes = Router();
 
 exportRoutes.use(authenticate);
+exportRoutes.use(requireSetupComplete);
 exportRoutes.use(requireAdmin);
 
 exportRoutes.get('/', (_req: Request, res: Response, next: NextFunction) => {

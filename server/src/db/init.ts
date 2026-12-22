@@ -119,6 +119,39 @@ export function initializeDatabase(sqlite: DatabaseType) {
     );
   `);
 
+  // Book import jobs and installation metadata
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS import_jobs (
+      id TEXT PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'pending',
+      total INTEGER NOT NULL,
+      processed INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS import_job_rows (
+      id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      input TEXT NOT NULL,
+      resolved TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      confidence TEXT,
+      candidates TEXT NOT NULL DEFAULT '[]',
+      message TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_ijr_job_id ON import_job_rows(job_id, position);
+
+    CREATE TABLE IF NOT EXISTS app_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+
   // Migrations for new columns (safe to re-run — catch if column already exists)
   const addColumn = (table: string, column: string, type: string) => {
     try {
@@ -135,6 +168,28 @@ export function initializeDatabase(sqlite: DatabaseType) {
   addColumn('users', 'locale', "TEXT NOT NULL DEFAULT 'en'");
   addColumn('books', 'cover_url', 'TEXT');
   addColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('users', 'disabled_at', 'TEXT');
+  addColumn('meets', 'voting_notified_at', 'TEXT');
+  // Meets already voting were announced before this column existed
+  sqlite.exec(`UPDATE meets SET voting_notified_at = updated_at WHERE phase = 'voting' AND voting_notified_at IS NULL`);
+
+  // Server-side refresh sessions
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS refresh_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      family_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      replaced_by TEXT
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS refresh_session_token_hash_unique ON refresh_sessions(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_rs_user_id ON refresh_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_rs_family_id ON refresh_sessions(family_id);
+  `);
 
   // B2: Unique constraint on email (excluding empty email for admin seed)
   sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email) WHERE email != ''`);

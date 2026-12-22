@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pencil, BarChart3, BookOpen, CheckCircle, Check, Ban, Trash2 } from 'lucide-react';
+import { Pencil, BarChart3, BookOpen, CheckCircle, Check, Ban, Trash2, Undo2 } from 'lucide-react';
 
 const STEPS = [
   { phase: 'draft', icon: Pencil, labelKey: 'meets.phases.draft' },
@@ -10,6 +10,7 @@ const STEPS = [
 ] as const;
 
 const confirmMessages: Record<string, string> = {
+  draft: 'meetDetail.confirmBackToDraft',
   voting: 'meetDetail.confirmVoting',
   reading: 'meetDetail.confirmReading',
   completed: 'meetDetail.confirmComplete',
@@ -23,6 +24,8 @@ interface PhaseStepperProps {
   onDelete: () => Promise<void>;
   onCancel: (phase: 'cancelled') => Promise<void>;
   hasBookAndDate: boolean;
+  canStartVoting: boolean;
+  canBackToDraft: boolean;
   meetId: string;
 }
 
@@ -35,6 +38,8 @@ export function PhaseStepper({
   onDelete,
   onCancel,
   hasBookAndDate,
+  canStartVoting,
+  canBackToDraft,
 }: PhaseStepperProps) {
   const { t } = useTranslation();
   const [pendingPhase, setPendingPhase] = useState<string | null>(null);
@@ -46,6 +51,8 @@ export function PhaseStepper({
 
   // In draft with book+date selected, next step is reading (skip voting)
   const nextPhase = currentPhase === 'draft' && hasBookAndDate ? 'reading' : STEPS[currentIndex + 1]?.phase;
+
+  const votingBlocked = nextPhase === 'voting' && !canStartVoting;
 
   function getStepState(stepIndex: number): StepState {
     if (stepIndex < currentIndex) return 'completed';
@@ -74,12 +81,14 @@ export function PhaseStepper({
   const handleStepClick = (stepIndex: number) => {
     const state = getStepState(stepIndex);
     if (state !== 'next' || !isHostOrAdmin) return;
+    if (STEPS[stepIndex]!.phase === 'voting' && !canStartVoting) return;
     setPendingPhase(STEPS[stepIndex]!.phase);
   };
 
   const handleConfirm = async () => {
     if (!pendingPhase) return;
     setChanging(true);
+    setError('');
     try {
       await onPhaseChange(pendingPhase);
       setPendingPhase(null);
@@ -119,7 +128,7 @@ export function PhaseStepper({
         {STEPS.map((step, i) => {
           const state = getStepState(i);
           const Icon = state === 'completed' ? Check : step.icon;
-          const isClickable = state === 'next' && isHostOrAdmin;
+          const isClickable = state === 'next' && isHostOrAdmin && !(step.phase === 'voting' && votingBlocked);
 
           return (
             <div key={step.phase} className="flex items-center flex-1 last:flex-none">
@@ -157,11 +166,24 @@ export function PhaseStepper({
         })}
       </div>
 
+      {isHostOrAdmin && votingBlocked && (
+        <p className="mt-3 text-sm text-brown-light">{t('meetDetail.votingNeedsOptions')}</p>
+      )}
+
       {error && <div className="mt-3 bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{error}</div>}
 
       {/* Action buttons (cancel/delete) for host/admin */}
       {isHostOrAdmin && currentPhase !== 'completed' && (
         <div className="flex items-center gap-2 mt-4 justify-end">
+          {canBackToDraft && (
+            <button
+              type="button"
+              onClick={() => setPendingPhase('draft')}
+              className="mr-auto flex items-center gap-1.5 px-3 py-1.5 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg text-sm"
+            >
+              <Undo2 className="w-4 h-4" /> {t('meetDetail.backToDraft')}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPendingPhase('cancelled')}
@@ -171,21 +193,6 @@ export function PhaseStepper({
           >
             <Ban className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => setShowDeleteConfirm(true)}
-            className="p-2 text-brown-lighter hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-            title={t('meetDetail.deleteMeet')}
-            aria-label={t('meetDetail.deleteMeet')}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Host/admin delete button for completed meets */}
-      {isHostOrAdmin && currentPhase === 'completed' && (
-        <div className="flex items-center gap-2 mt-4 justify-end">
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}

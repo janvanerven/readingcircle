@@ -2,9 +2,10 @@ import { useState, useRef, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
+import { ImportJobCard } from '@/components/import/ImportJobCard';
 import { api } from '@/lib/api';
 import { Shield, ShieldOff, Download, Upload, X, AlertCircle, CheckCircle, Trash2, UserPlus, Mail, Users, Image } from 'lucide-react';
-import { BOOK_TYPES } from '@readingcircle/shared';
+import { BOOK_TYPES, parseCsv } from '@readingcircle/shared';
 import type { UserResponse, InvitationResponse } from '@readingcircle/shared';
 import { formatDate } from '@/lib/utils';
 
@@ -29,86 +30,28 @@ interface ParsedMeetRow {
 
 interface ImportResult {
   imported: number;
+  skipped?: number;
   errors: { row: number; error: string }[];
 }
 
-function parseCSV(text: string): ParsedRow[] {
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) return [];
-
-  const headerLine = lines[0]!;
-  const header = headerLine.split(',').map(h => h.trim().replace(/^"(.*)"$/, '$1'));
-  const headerMap = new Map(header.map((h, i) => [h.toLowerCase(), i]));
-
-  const getIndex = (name: string) => headerMap.get(name.toLowerCase()) ?? -1;
-
-  const rows: ParsedRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCSVLine(lines[i]!);
-    rows.push({
-      title: values[getIndex('title')] || '',
-      author: values[getIndex('author')] || '',
-      year: values[getIndex('year')] || '',
-      country: values[getIndex('country')] || '',
-      originalLanguage: values[getIndex('originallanguage')] || '',
-      type: values[getIndex('type')] || '',
-      introduction: values[getIndex('introduction')] || '',
-    });
-  }
-  return rows;
-}
-
-function parseCSVLine(line: string): string[] {
-  const values: string[] = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (inQuotes) {
-      if (char === '"' && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else if (char === '"') {
-        inQuotes = false;
-      } else {
-        current += char;
-      }
-    } else {
-      if (char === '"') {
-        inQuotes = true;
-      } else if (char === ',') {
-        values.push(current.trim());
-        current = '';
-      } else {
-        current += char;
-      }
-    }
-  }
-  values.push(current.trim());
-  return values;
+function parseBookCSV(text: string): ParsedRow[] {
+  return parseCsv(text).map(r => ({
+    title: r['title'] || '',
+    author: r['author'] || '',
+    year: r['year'] || '',
+    country: r['country'] || '',
+    originalLanguage: r['originallanguage'] || '',
+    type: r['type'] || '',
+    introduction: r['introduction'] || '',
+  }));
 }
 
 function parseMeetCSV(text: string): ParsedMeetRow[] {
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) return [];
-
-  const headerLine = lines[0]!;
-  const header = headerLine.split(',').map(h => h.trim().replace(/^"(.*)"$/, '$1'));
-  const headerMap = new Map(header.map((h, i) => [h.toLowerCase(), i]));
-
-  const getIndex = (name: string) => headerMap.get(name.toLowerCase()) ?? -1;
-
-  const rows: ParsedMeetRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCSVLine(lines[i]!);
-    rows.push({
-      sequence: values[getIndex('sequence')] || '',
-      host: values[getIndex('host')] || '',
-      book: values[getIndex('book')] || '',
-    });
-  }
-  return rows;
+  return parseCsv(text).map(r => ({
+    sequence: r['sequence'] || '',
+    host: r['host'] || '',
+    book: r['book'] || '',
+  }));
 }
 
 export function AdminPage() {
@@ -144,6 +87,9 @@ export function AdminPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState('');
+  const [inviteUrl, setInviteUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+  const inviteUrlRef = useRef<HTMLInputElement>(null);
 
   const [membersError, setMembersError] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -153,7 +99,7 @@ export function AdminPage() {
     async function load() {
       try {
         const [membersData, invData] = await Promise.all([
-          api<UserResponse[]>('/users'),
+          api<UserResponse[]>('/users?includeDisabled=true'),
           api<InvitationResponse[]>('/invitations'),
         ]);
         if (!cancelled) {
@@ -173,7 +119,7 @@ export function AdminPage() {
   async function loadMembers() {
     try {
       const [membersData, invData] = await Promise.all([
-        api<UserResponse[]>('/users'),
+        api<UserResponse[]>('/users?includeDisabled=true'),
         api<InvitationResponse[]>('/invitations'),
       ]);
       setMembers(membersData);
@@ -210,11 +156,14 @@ export function AdminPage() {
     e.preventDefault();
     setInviteError('');
     setInviting(true);
+    setInviteUrl('');
+    setCopied(false);
     try {
-      await api('/invitations', {
+      const data = await api<{ inviteUrl?: string } | undefined>('/invitations', {
         method: 'POST',
         body: JSON.stringify({ email: inviteEmail }),
       });
+      setInviteUrl(data?.inviteUrl ?? '');
       setInviteEmail('');
       setShowInvite(false);
       loadMembers();
@@ -222,6 +171,17 @@ export function AdminPage() {
       setInviteError(err instanceof Error ? err.message : 'Failed to send invitation');
     } finally {
       setInviting(false);
+    }
+  };
+
+  const copyInviteUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+    } catch {
+      // Clipboard API is unavailable over plain HTTP
+      inviteUrlRef.current?.select();
+      setCopied(document.execCommand('copy'));
     }
   };
 
@@ -250,7 +210,7 @@ export function AdminPage() {
     const reader = new FileReader();
     reader.onload = (ev) => {
       const text = ev.target?.result as string;
-      const rows = parseCSV(text);
+      const rows = parseBookCSV(text);
       if (rows.length === 0) {
         setFileError(t('admin.noDataRows'));
         setPreview([]);
@@ -380,7 +340,7 @@ export function AdminPage() {
             {t('admin.downloadTemplate')}
           </button>
 
-          <label className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium cursor-pointer">
+          <label className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium cursor-pointer focus-within:ring-2 focus-within:ring-burgundy focus-within:ring-offset-2">
             <Upload className="w-4 h-4" />
             {t('admin.selectCsvFile')}
             <input
@@ -388,7 +348,7 @@ export function AdminPage() {
               type="file"
               accept=".csv"
               onChange={handleFileSelect}
-              className="hidden"
+              className="sr-only"
             />
           </label>
         </div>
@@ -406,6 +366,9 @@ export function AdminPage() {
               <CheckCircle className="w-4 h-4" />
               {t('admin.imported', { count: result.imported })}
             </div>
+            {!!result.skipped && (
+              <p className="text-brown-light">{t('admin.duplicatesSkipped', { count: result.skipped })}</p>
+            )}
             {result.errors.length > 0 && (
               <div className="text-brown-light mt-2">
                 <p className="font-medium text-brown">{t('admin.skipped', { count: result.errors.length })}</p>
@@ -426,7 +389,7 @@ export function AdminPage() {
               <h3 className="text-sm font-medium text-brown">
                 {t('admin.preview', { count: preview.length })}
               </h3>
-              <button onClick={clearPreview} className="text-brown-lighter hover:text-brown p-1">
+              <button onClick={clearPreview} aria-label={t('common.close')} className="text-brown-lighter hover:text-brown p-1">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -479,6 +442,8 @@ export function AdminPage() {
         )}
       </div>
 
+      <ImportJobCard />
+
       {/* Import Historical Meets Section */}
       <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
         <h2 className="font-serif font-semibold text-brown text-lg">{t('admin.meetsImport')}</h2>
@@ -495,7 +460,7 @@ export function AdminPage() {
             {t('admin.downloadTemplate')}
           </button>
 
-          <label className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium cursor-pointer">
+          <label className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium cursor-pointer focus-within:ring-2 focus-within:ring-burgundy focus-within:ring-offset-2">
             <Upload className="w-4 h-4" />
             {t('admin.selectCsvFile')}
             <input
@@ -503,7 +468,7 @@ export function AdminPage() {
               type="file"
               accept=".csv"
               onChange={handleMeetFileSelect}
-              className="hidden"
+              className="sr-only"
             />
           </label>
         </div>
@@ -541,7 +506,7 @@ export function AdminPage() {
               <h3 className="text-sm font-medium text-brown">
                 {t('admin.preview', { count: meetPreview.length })}
               </h3>
-              <button onClick={clearMeetPreview} className="text-brown-lighter hover:text-brown p-1">
+              <button onClick={clearMeetPreview} aria-label={t('common.close')} className="text-brown-lighter hover:text-brown p-1">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -682,6 +647,21 @@ export function AdminPage() {
           </form>
         )}
 
+        {inviteUrl && (
+          <div className="bg-cream/50 rounded-lg border border-warm-gray p-4 space-y-2">
+            <p className="text-sm text-brown">{t('admin.inviteLinkNote')}</p>
+            <div className="flex gap-3">
+              <input ref={inviteUrlRef} type="text" readOnly value={inviteUrl} onFocus={e => e.target.select()}
+                aria-label={t('admin.inviteLink')}
+                className="flex-1 min-w-0 px-4 py-2.5 rounded-lg border border-warm-gray bg-white text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 text-sm" />
+              <button type="button" onClick={copyInviteUrl}
+                className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg text-sm font-medium">
+                {copied ? t('admin.linkCopied') : t('admin.copyLink')}
+              </button>
+            </div>
+          </div>
+        )}
+
         {actionError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mb-3">{actionError}</div>}
 
         {membersLoading ? (
@@ -690,7 +670,7 @@ export function AdminPage() {
           <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{t('common.loadError')}</div>
         ) : (
           <div className="divide-y divide-warm-gray-light">
-            {members.map(m => (
+            {members.filter(m => !m.disabled).map(m => (
               <div key={m.id} className="flex items-center justify-between py-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-full bg-burgundy/10 flex items-center justify-center">
@@ -726,6 +706,23 @@ export function AdminPage() {
                 )}
               </div>
             ))}
+          </div>
+        )}
+
+        {members.some(m => m.disabled) && (
+          <div className="pt-4 border-t border-warm-gray">
+            <h3 className="text-sm font-medium text-brown-light">{t('admin.removedMembers')}</h3>
+            <p className="text-xs text-brown-lighter mt-1">{t('admin.removedMembersDesc')}</p>
+            <div className="divide-y divide-warm-gray-light opacity-60">
+              {members.filter(m => m.disabled).map(m => (
+                <div key={m.id} className="flex items-center gap-3 py-3">
+                  <div className="w-9 h-9 rounded-full bg-warm-gray-light flex items-center justify-center">
+                    <Users className="w-4 h-4 text-brown-lighter" />
+                  </div>
+                  <span className="text-sm text-brown-light">{m.username}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

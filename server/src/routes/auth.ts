@@ -1,31 +1,49 @@
 import { Router, Request, Response, NextFunction, CookieOptions } from 'express';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { rateLimit } from 'express-rate-limit';
-import { login, refreshAccessToken, setupAccount, registerWithInvitation, validateInvitation } from '../services/auth';
+import { login, refreshAccessToken, setupAccount, registerWithInvitation, validateInvitation, signAccessToken } from '../services/auth';
 import { authenticate, requireSetupComplete } from '../middleware/auth';
-import { IS_PRODUCTION } from '../config';
+import { APP_USES_HTTPS } from '../config';
 import { db, schema, sqlite } from '../db';
 import { eq, and, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
-import { generateAccessToken, generateRefreshToken, generateMagicLinkToken } from '../utils/tokens';
+import { generateMagicLinkToken } from '../utils/tokens';
 import { isValidUsername, isValidEmail } from '../utils/validation';
 import { AppError } from '../middleware/error';
 import { sendPasswordResetEmail } from '../services/email';
+import { REFRESH_SESSION_TTL_MS, createSession, revokeSession, revokeUserSessions } from '../services/sessions';
 
 export const authRoutes = Router();
 
 const REFRESH_COOKIE_OPTIONS: CookieOptions = {
   httpOnly: true,
   sameSite: 'strict',
-  secure: IS_PRODUCTION,
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-  path: '/api/auth/refresh',
+  secure: APP_USES_HTTPS,
+  maxAge: REFRESH_SESSION_TTL_MS,
+  // Covers /logout and /username too, which revoke the current session
+  path: '/api/auth',
 };
+
+// Older versions used this narrower path. Browsers send that cookie first, so a
+// leftover one would shadow the current cookie on /refresh.
+const LEGACY_REFRESH_COOKIE_PATH = '/api/auth/refresh';
+
+function setRefreshCookie(res: Response, refreshToken: string): void {
+  res.clearCookie('refreshToken', { path: LEGACY_REFRESH_COOKIE_PATH });
+  res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
+}
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
   message: { error: 'Too many attempts, please try again later' },
+});
+
+// Refresh runs on every page load and token expiry, so it needs a looser limit
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: { error: 'Too many requests, please try again later' },
 });
 
 authRoutes.post('/login', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
@@ -36,7 +54,7 @@ authRoutes.post('/login', authLimiter, async (req: Request, res: Response, next:
       return;
     }
     const result = await login(username, password);
-    res.cookie('refreshToken', result.refreshToken, REFRESH_COOKIE_OPTIONS);
+    setRefreshCookie(res, result.refreshToken);
     res.json({ accessToken: result.accessToken, user: result.user });
   } catch (err) {
     next(err);
@@ -44,7 +62,7 @@ authRoutes.post('/login', authLimiter, async (req: Request, res: Response, next:
 });
 
 // A6: Rate limit on /refresh
-authRoutes.post('/refresh', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
+authRoutes.post('/refresh', refreshLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const token = req.cookies?.refreshToken;
     if (!token) {
@@ -52,7 +70,7 @@ authRoutes.post('/refresh', authLimiter, async (req: Request, res: Response, nex
       return;
     }
     const result = await refreshAccessToken(token);
-    res.cookie('refreshToken', result.refreshToken, REFRESH_COOKIE_OPTIONS);
+    setRefreshCookie(res, result.refreshToken);
     res.json({ accessToken: result.accessToken, user: result.user });
   } catch (err) {
     next(err);
@@ -72,7 +90,7 @@ authRoutes.post('/setup', authLimiter, authenticate, async (req: Request, res: R
       return;
     }
     const result = await setupAccount(req.user.id, username, password, email);
-    res.cookie('refreshToken', result.refreshToken, REFRESH_COOKIE_OPTIONS);
+    setRefreshCookie(res, result.refreshToken);
     res.json({ accessToken: result.accessToken, user: result.user });
   } catch (err) {
     next(err);
@@ -90,21 +108,24 @@ authRoutes.get('/invitation/:token', async (req: Request, res: Response, next: N
 
 authRoutes.post('/register', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { token, username, password } = req.body;
+    const { token, username, password, locale } = req.body;
     if (!token || !username || !password) {
       res.status(400).json({ error: 'Token, username, and password are required' });
       return;
     }
-    const result = await registerWithInvitation(token, username, password);
-    res.cookie('refreshToken', result.refreshToken, REFRESH_COOKIE_OPTIONS);
+    const result = await registerWithInvitation(token, username, password, locale === 'nl' ? 'nl' : 'en');
+    setRefreshCookie(res, result.refreshToken);
     res.json({ accessToken: result.accessToken, user: result.user });
   } catch (err) {
     next(err);
   }
 });
 
-authRoutes.post('/logout', (_req: Request, res: Response) => {
-  res.clearCookie('refreshToken', { path: '/api/auth/refresh' });
+// Works without a valid access token: the cookie identifies the session to revoke
+authRoutes.post('/logout', (req: Request, res: Response) => {
+  revokeSession(req.cookies?.refreshToken);
+  res.clearCookie('refreshToken', { path: LEGACY_REFRESH_COOKIE_PATH });
+  res.clearCookie('refreshToken', { path: REFRESH_COOKIE_OPTIONS.path });
   res.json({ ok: true });
 });
 
@@ -135,7 +156,7 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
     }
 
     const valid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!valid) throw new AppError(401, 'Current password is incorrect');
+    if (!valid) throw new AppError(400, 'Current password is incorrect');
 
     const changeName = sqlite.transaction(() => {
       const existing = db.select().from(schema.users).where(sql`lower(${schema.users.username}) = ${newUsername.toLowerCase()}`).get();
@@ -153,10 +174,11 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
     changeName();
 
     const authUser = { id: user.id, username: newUsername, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
-    const accessToken = generateAccessToken(authUser);
-    const refreshToken = generateRefreshToken(user.id, user.tokenVersion);
+    revokeSession(req.cookies?.refreshToken);
+    const { refreshToken, familyId } = createSession(user.id);
+    const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
 
-    res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
+    setRefreshCookie(res, refreshToken);
     res.json({ accessToken, user: authUser });
   } catch (err) {
     next(err);
@@ -176,7 +198,8 @@ authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Re
     if (!user) throw new AppError(404, 'User not found');
 
     const valid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!valid) throw new AppError(401, 'Current password is incorrect');
+    // 400, not 401: the client treats 401 as an expired session
+    if (!valid) throw new AppError(400, 'Current password is incorrect');
 
     const validationError = validatePassword(newPassword);
     if (validationError) throw new AppError(400, validationError);
@@ -184,12 +207,21 @@ authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Re
     const passwordHash = await hashPassword(newPassword);
     const now = new Date().toISOString();
 
+    const tokenVersion = user.tokenVersion + 1;
+
     db.update(schema.users)
-      .set({ passwordHash, tokenVersion: user.tokenVersion + 1, updatedAt: now })
+      .set({ passwordHash, tokenVersion, updatedAt: now })
       .where(eq(schema.users.id, req.user!.id))
       .run();
 
-    res.json({ ok: true });
+    // Keep the current session alive with tokens for the new version
+    const authUser = { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
+    revokeUserSessions(user.id);
+    const { refreshToken, familyId } = createSession(user.id);
+    const accessToken = signAccessToken(authUser, tokenVersion, familyId);
+
+    setRefreshCookie(res, refreshToken);
+    res.json({ ok: true, accessToken, user: authUser });
   } catch (err) {
     next(err);
   }
@@ -230,7 +262,7 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
 
     const normalizedEmail = email.toLowerCase().trim();
     const user = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
-    if (user) {
+    if (user && !user.disabledAt) {
       const token = generateMagicLinkToken();
       const now = new Date().toISOString();
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
@@ -245,7 +277,7 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
           .run();
 
         db.insert(schema.passwordResetTokens).values({
-          id: uuid(),
+          id: randomUUID(),
           userId: user.id,
           token,
           expiresAt,
@@ -254,7 +286,10 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
       });
 
       createReset();
-      await sendPasswordResetEmail(normalizedEmail, token, user.locale);
+      // Send in the background: response time and SMTP failures must not reveal whether the email is known
+      sendPasswordResetEmail(normalizedEmail, token, user.locale).catch((err) => {
+        console.error('Failed to send password reset email:', err);
+      });
     }
 
     // Always return 200
@@ -287,6 +322,9 @@ authRoutes.post('/reset-password', authLimiter, async (req: Request, res: Respon
       if (resetToken.usedAt) throw new AppError(400, 'This reset link has already been used');
       if (new Date(resetToken.expiresAt) < new Date()) throw new AppError(400, 'This reset link has expired');
 
+      const account = db.select({ disabledAt: schema.users.disabledAt }).from(schema.users).where(eq(schema.users.id, resetToken.userId)).get();
+      if (!account || account.disabledAt) throw new AppError(400, 'Invalid or expired reset link');
+
       // Mark token used first to prevent concurrent use
       db.update(schema.passwordResetTokens)
         .set({ usedAt: now })
@@ -302,6 +340,7 @@ authRoutes.post('/reset-password', authLimiter, async (req: Request, res: Respon
         })
         .where(eq(schema.users.id, resetToken.userId))
         .run();
+      revokeUserSessions(resetToken.userId);
     });
 
     resetPassword();

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { BookOpen, Plus, Search, CheckCircle, ArrowUpDown } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
+import { BookLookupField } from '@/components/import/BookLookupField';
 import type { BookResponse, CreateBookRequest } from '@readingcircle/shared';
 import { BOOK_TYPES } from '@readingcircle/shared';
 
@@ -134,17 +135,20 @@ export function BooksPage() {
             <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{error}</div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="add-book-title" className="block text-sm font-medium text-brown mb-1">{t('books.titleLabel')} *</label>
-              <input
-                id="add-book-title"
-                type="text"
-                value={newBook.title}
-                onChange={e => setNewBook({ ...newBook, title: e.target.value })}
-                required
-                className={inputClass}
-              />
-            </div>
+            <BookLookupField
+              id="add-book-title"
+              title={newBook.title}
+              author={newBook.author}
+              onTitleChange={title => setNewBook({ ...newBook, title })}
+              onPick={result => setNewBook(book => ({
+                ...book,
+                title: result.title,
+                author: book.author || result.author,
+                year: book.year || result.year || '',
+                originalLanguage: book.originalLanguage || result.originalLanguage || '',
+              }))}
+              inputClass={inputClass}
+            />
             <div>
               <label htmlFor="add-book-author" className="block text-sm font-medium text-brown mb-1">{t('books.authorLabel')} *</label>
               <input
@@ -159,8 +163,9 @@ export function BooksPage() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('books.yearLabel')}</label>
+              <label htmlFor="add-book-year" className="block text-sm font-medium text-brown mb-1">{t('books.yearLabel')}</label>
               <input
+                id="add-book-year"
                 type="text"
                 value={newBook.year || ''}
                 onChange={e => setNewBook({ ...newBook, year: e.target.value })}
@@ -170,8 +175,9 @@ export function BooksPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('books.countryLabel')}</label>
+              <label htmlFor="add-book-country" className="block text-sm font-medium text-brown mb-1">{t('books.countryLabel')}</label>
               <input
+                id="add-book-country"
                 type="text"
                 value={newBook.country || ''}
                 onChange={e => setNewBook({ ...newBook, country: e.target.value })}
@@ -180,8 +186,9 @@ export function BooksPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('books.originalLanguageLabel')}</label>
+              <label htmlFor="add-book-language" className="block text-sm font-medium text-brown mb-1">{t('books.originalLanguageLabel')}</label>
               <input
+                id="add-book-language"
                 type="text"
                 value={newBook.originalLanguage || ''}
                 onChange={e => setNewBook({ ...newBook, originalLanguage: e.target.value })}
@@ -190,8 +197,9 @@ export function BooksPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('books.typeLabel')}</label>
+              <label htmlFor="add-book-type" className="block text-sm font-medium text-brown mb-1">{t('books.typeLabel')}</label>
               <select
+                id="add-book-type"
                 value={newBook.type || ''}
                 onChange={e => setNewBook({ ...newBook, type: e.target.value })}
                 className={inputClass}
@@ -202,8 +210,9 @@ export function BooksPage() {
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-brown mb-1">{t('books.introductionLabel')}</label>
+            <label htmlFor="add-book-introduction" className="block text-sm font-medium text-brown mb-1">{t('books.introductionLabel')}</label>
             <textarea
+              id="add-book-introduction"
               value={newBook.introduction || ''}
               onChange={e => setNewBook({ ...newBook, introduction: e.target.value })}
               rows={3}

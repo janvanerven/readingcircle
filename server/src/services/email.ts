@@ -1,4 +1,5 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
+import { APP_URL } from '../config';
 
 function escapeHtml(str: string): string {
   return str
@@ -9,9 +10,18 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
-let transporter: nodemailer.Transporter | null = null;
+// Subjects are plain text: no HTML escaping, only prevent header injection
+function sanitizeSubject(str: string): string {
+  return str.replace(/[\r\n]+/g, ' ');
+}
 
-function getTransporter(): nodemailer.Transporter {
+export function isSmtpConfigured(): boolean {
+  return !!process.env.SMTP_HOST;
+}
+
+let transporter: Transporter | null = null;
+
+function getTransporter(): Transporter {
   if (!transporter) {
     const host = process.env.SMTP_HOST;
     if (!host) {
@@ -33,8 +43,11 @@ function getTransporter(): nodemailer.Transporter {
   return transporter;
 }
 
-const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 const FROM = process.env.SMTP_FROM || 'noreply@readingcircle.local';
+
+export function getInvitationUrl(token: string): string {
+  return `${APP_URL}/join/${token}`;
+}
 
 const emailStrings: Record<string, Record<string, string>> = {
   en: {
@@ -109,7 +122,7 @@ function t(locale: string, key: string, vars?: Record<string, string>): string {
 }
 
 export async function sendInvitationEmail(email: string, token: string, inviterName: string, locale = 'en'): Promise<void> {
-  const joinUrl = `${APP_URL}/join/${token}`;
+  const joinUrl = getInvitationUrl(token);
   const safeInviterName = escapeHtml(inviterName);
 
   const html = `
@@ -138,7 +151,7 @@ export async function sendInvitationEmail(email: string, token: string, inviterN
   const mailOptions = {
     from: FROM,
     to: email,
-    subject: t(locale, 'inviteSubject', { name: safeInviterName }),
+    subject: sanitizeSubject(t(locale, 'inviteSubject', { name: inviterName })),
     html,
   };
 
@@ -241,7 +254,7 @@ export async function sendVotingOpenedEmail(
   const result = await transport.sendMail({
     from: FROM,
     to: email,
-    subject: t(locale, 'votingSubject', { label: safeMeetLabel }),
+    subject: sanitizeSubject(t(locale, 'votingSubject', { label: meetLabel })),
     html,
   });
 
@@ -300,7 +313,7 @@ export async function sendBookSelectedEmail(
   const result = await transport.sendMail({
     from: FROM,
     to: email,
-    subject: t(locale, 'bookSelectedSubject', { title: safeTitle }),
+    subject: sanitizeSubject(t(locale, 'bookSelectedSubject', { title: bookTitle })),
     html,
   });
 

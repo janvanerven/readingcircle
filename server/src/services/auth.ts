@@ -1,11 +1,26 @@
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
+import jwt from 'jsonwebtoken';
 import { db, schema, sqlite } from '../db';
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
-import { generateAccessToken, generateRefreshToken, verifyRefreshToken, generateMagicLinkToken } from '../utils/tokens';
+import { generateMagicLinkToken } from '../utils/tokens';
+import { createSession, rotateSession, revokeUserSessions } from './sessions';
 import { AppError } from '../middleware/error';
-import { sendInvitationEmail } from './email';
+import { AuthUser } from '../middleware/auth';
+import { JWT_SECRET, JWT_ALGORITHM } from '../config';
+import { sendInvitationEmail, isSmtpConfigured, getInvitationUrl } from './email';
 import { isValidUsername, isValidEmail } from '../utils/validation';
+
+const ACCESS_TOKEN_EXPIRY = '15m';
+
+// tokenVersion and familyId let authenticate() reject access tokens after a revocation or logout
+export function signAccessToken(user: AuthUser, tokenVersion: number, familyId: string): string {
+  return jwt.sign(
+    { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, tokenVersion, familyId },
+    JWT_SECRET,
+    { algorithm: JWT_ALGORITHM, expiresIn: ACCESS_TOKEN_EXPIRY },
+  );
+}
 
 // A5: Dummy hash for timing oracle prevention — generated fresh at startup
 let DUMMY_HASH: string;
@@ -22,8 +37,15 @@ export async function seedAdmin(): Promise<void> {
     return;
   }
 
+  // Any existing admin counts: the seeded admin may have been renamed since
+  const existingAdmin = db.select().from(schema.users).where(eq(schema.users.isAdmin, true)).get();
+  if (existingAdmin) {
+    return;
+  }
+
   const existing = db.select().from(schema.users).where(eq(schema.users.username, username)).get();
   if (existing) {
+    console.warn(`No admin user exists, but "${username}" is already taken by a regular member. Skipping admin seed.`);
     return;
   }
 
@@ -31,7 +53,7 @@ export async function seedAdmin(): Promise<void> {
   const passwordHash = await hashPassword(password);
 
   db.insert(schema.users).values({
-    id: uuid(),
+    id: randomUUID(),
     username,
     email: '',
     passwordHash,
@@ -54,7 +76,7 @@ export async function login(username: string, password: string) {
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) {
+  if (!valid || user.disabledAt) {
     throw new AppError(401, 'Invalid username or password');
   }
 
@@ -66,41 +88,34 @@ export async function login(username: string, password: string) {
     locale: user.locale,
   };
 
-  const accessToken = generateAccessToken(authUser);
-  const refreshToken = generateRefreshToken(user.id, user.tokenVersion);
+  const { refreshToken, familyId } = createSession(user.id);
+  const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
 
   return { accessToken, refreshToken, user: authUser };
 }
 
 export async function refreshAccessToken(refreshToken: string) {
-  try {
-    const { id, tokenVersion } = verifyRefreshToken(refreshToken);
-    const user = db.select().from(schema.users).where(eq(schema.users.id, id)).get();
-    if (!user) {
-      throw new AppError(401, 'User not found');
-    }
-
-    // A2: Verify tokenVersion matches — reject if user has revoked tokens
-    if (user.tokenVersion !== tokenVersion) {
-      throw new AppError(401, 'Token has been revoked');
-    }
-
-    const authUser = {
-      id: user.id,
-      username: user.username,
-      isAdmin: user.isAdmin,
-      isTemporary: user.isTemporary,
-      locale: user.locale,
-    };
-
-    const accessToken = generateAccessToken(authUser);
-    const newRefreshToken = generateRefreshToken(user.id, user.tokenVersion);
-
-    return { accessToken, refreshToken: newRefreshToken, user: authUser };
-  } catch (err) {
-    if (err instanceof AppError) throw err;
+  const rotated = rotateSession(refreshToken);
+  if (!rotated) {
     throw new AppError(401, 'Invalid refresh token');
   }
+
+  const user = db.select().from(schema.users).where(eq(schema.users.id, rotated.userId)).get();
+  if (!user || user.disabledAt) {
+    throw new AppError(401, 'User not found');
+  }
+
+  const authUser = {
+    id: user.id,
+    username: user.username,
+    isAdmin: user.isAdmin,
+    isTemporary: user.isTemporary,
+    locale: user.locale,
+  };
+
+  const accessToken = signAccessToken(authUser, user.tokenVersion, rotated.familyId);
+
+  return { accessToken, refreshToken: rotated.refreshToken, user: authUser };
 }
 
 export async function setupAccount(userId: string, username: string, password: string, email: string) {
@@ -138,10 +153,13 @@ export async function setupAccount(userId: string, username: string, password: s
       email: normalizedEmail,
       passwordHash,
       isTemporary: false,
+      // Invalidate tokens issued before setup
+      tokenVersion: sql`${schema.users.tokenVersion} + 1`,
       updatedAt: now,
     })
     .where(eq(schema.users.id, userId))
     .run();
+  revokeUserSessions(userId);
 
   const user = db.select().from(schema.users).where(eq(schema.users.id, userId)).get();
   if (!user) throw new AppError(500, 'User not found after update');
@@ -154,14 +172,21 @@ export async function setupAccount(userId: string, username: string, password: s
     locale: user.locale,
   };
 
-  const accessToken = generateAccessToken(authUser);
-  const refreshToken = generateRefreshToken(user.id, user.tokenVersion);
+  const { refreshToken, familyId } = createSession(user.id);
+  const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
 
   return { accessToken, refreshToken, user: authUser };
 }
 
-export async function createInvitation(email: string, invitedById: string) {
+export async function createInvitation(
+  email: string,
+  invitedById: string,
+): Promise<{ email: string; expiresAt: string; inviteUrl?: string }> {
   const normalizedEmail = email.toLowerCase().trim();
+
+  const existingEmail = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
+  if (existingEmail) throw new AppError(409, 'This email address already belongs to a member');
+
   const token = generateMagicLinkToken();
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -170,7 +195,7 @@ export async function createInvitation(email: string, invitedById: string) {
   if (!inviter) throw new AppError(500, 'Inviter not found');
 
   db.insert(schema.invitations).values({
-    id: uuid(),
+    id: randomUUID(),
     email: normalizedEmail,
     token,
     invitedBy: invitedById,
@@ -180,8 +205,12 @@ export async function createInvitation(email: string, invitedById: string) {
 
   await sendInvitationEmail(normalizedEmail, token, inviter.username, inviter.locale);
 
-  // A4: Don't return token in API response
-  return { email: normalizedEmail, expiresAt };
+  // A4: Don't return token in API response, unless no email could be sent and the admin must share the link
+  return {
+    email: normalizedEmail,
+    expiresAt,
+    ...(!isSmtpConfigured() && { inviteUrl: getInvitationUrl(token) }),
+  };
 }
 
 export async function validateInvitation(token: string) {
@@ -204,7 +233,7 @@ export async function validateInvitation(token: string) {
   };
 }
 
-export async function registerWithInvitation(token: string, username: string, password: string) {
+export async function registerWithInvitation(token: string, username: string, password: string, locale: 'en' | 'nl' = 'en') {
   const trimmedUsername = username.trim();
   if (!isValidUsername(trimmedUsername)) {
     throw new AppError(400, 'Username must be 2-30 characters: letters, numbers, spaces, hyphens, underscores. Must start and end with a letter or number.');
@@ -216,7 +245,7 @@ export async function registerWithInvitation(token: string, username: string, pa
   const passwordHash = await hashPassword(password);
 
   const now = new Date().toISOString();
-  const userId = uuid();
+  const userId = randomUUID();
 
   // Use a synchronous transaction to prevent TOCTOU race on invitation use
   const register = sqlite.transaction(() => {
@@ -232,6 +261,9 @@ export async function registerWithInvitation(token: string, username: string, pa
     // A11: Normalize email on write
     const normalizedEmail = invitation.email.toLowerCase().trim();
 
+    const existingEmail = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
+    if (existingEmail) throw new AppError(409, 'An account with this email address already exists');
+
     db.insert(schema.users).values({
       id: userId,
       username: trimmedUsername,
@@ -239,6 +271,7 @@ export async function registerWithInvitation(token: string, username: string, pa
       passwordHash,
       isAdmin: false,
       isTemporary: false,
+      locale,
       createdAt: now,
       updatedAt: now,
     }).run();
@@ -258,11 +291,11 @@ export async function registerWithInvitation(token: string, username: string, pa
     username: trimmedUsername,
     isAdmin: false,
     isTemporary: false,
-    locale: 'en',
+    locale,
   };
 
-  const accessToken = generateAccessToken(authUser);
-  const refreshToken = generateRefreshToken(userId, 0);
+  const { refreshToken, familyId } = createSession(userId);
+  const accessToken = signAccessToken(authUser, 0, familyId);
 
   return { accessToken, refreshToken, user: authUser };
 }

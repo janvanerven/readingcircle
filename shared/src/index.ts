@@ -8,6 +8,7 @@ export interface UserResponse {
   isTemporary: boolean;
   locale: string;
   createdAt: string;
+  disabled?: boolean; // removed member; only sent to admins
 }
 
 export interface BookResponse {
@@ -218,7 +219,6 @@ export interface UpdateMeetRequest {
   hostId?: string;
   location?: string;
   description?: string;
-  selectedBookId?: string | null;
   selectedDate?: string | null;
 }
 
@@ -260,3 +260,80 @@ export const VOTING_POINTS_TOTAL = 15;
 
 export const BOOK_TYPES = ['Novel', 'Play', 'Story collection', 'Poem collection', 'Epic'] as const;
 export type BookType = typeof BOOK_TYPES[number];
+
+// === Book lookup and import jobs ===
+
+/** How well a lookup result matches the requested title (and author, if given). */
+export type LookupConfidence = 'exact' | 'close' | 'weak';
+
+export interface BookLookupResult {
+  title: string;
+  author: string;
+  year: string | null;
+  originalLanguage: string | null;
+  coverUrl: string | null;
+  /** Open Library work key, e.g. "/works/OL45804W" */
+  sourceKey: string;
+  confidence: LookupConfidence;
+}
+
+/** Book fields as supplied in a CSV row or edited during review. Only title is required on input. */
+export interface ImportBookFields {
+  title: string;
+  author: string;
+  year: string | null;
+  country: string | null;
+  originalLanguage: string | null;
+  type: string | null;
+  introduction: string | null;
+  coverUrl: string | null;
+}
+
+export type ImportJobStatus = 'pending' | 'running' | 'review' | 'committed' | 'cancelled' | 'failed';
+
+export type ImportRowStatus =
+  | 'pending'      // not looked up yet
+  | 'matched'      // confident match (or input was already complete); will be imported
+  | 'ambiguous'    // candidates found but none confident; needs a human choice
+  | 'not_found'    // no candidates; needs manual author before it can be imported
+  | 'duplicate'    // same normalized title+author already exists; will not be imported
+  | 'skipped'      // excluded by the admin
+  | 'imported'     // written to books on commit
+  | 'error';       // lookup or insert failed; see message
+
+export interface ImportJobRow {
+  id: string;
+  position: number;
+  /** What the admin uploaded, unchanged. */
+  input: Partial<ImportBookFields> & { title: string };
+  /** What will be written on commit: input merged with the chosen lookup result and any manual edits. */
+  resolved: ImportBookFields;
+  status: ImportRowStatus;
+  confidence: LookupConfidence | null;
+  /** Up to 3 alternatives from the lookup, best first. */
+  candidates: BookLookupResult[];
+  message: string | null;
+}
+
+export interface ImportJobSummary {
+  id: string;
+  status: ImportJobStatus;
+  total: number;
+  processed: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Row counts per status. */
+  counts: Partial<Record<ImportRowStatus, number>>;
+}
+
+export interface ImportJob extends ImportJobSummary {
+  rows: ImportJobRow[];
+}
+
+export interface ImportJobCommitResult {
+  imported: number;
+  skipped: number;
+  errors: { row: number; error: string }[];
+}
+
+export * from './csv';

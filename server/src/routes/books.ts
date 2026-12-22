@@ -1,11 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { v4 as uuid } from 'uuid';
+import { randomUUID } from 'crypto';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
+import { rateLimit } from 'express-rate-limit';
 import { eq, ne, and, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
-import { isValidStringField, isValidBookType } from '../utils/validation';
-import { fetchCoverUrl } from '../lib/openlibrary';
+import { isValidStringField } from '../utils/validation';
+import { assertStringFields, bookKey, getExistingBookKeys, validateBookFields } from '../lib/books';
+import { fetchCoverUrl, lookupBook, OpenLibraryError } from '../lib/openlibrary';
 
 export const bookRoutes = Router();
 
@@ -63,6 +65,40 @@ bookRoutes.get('/', (_req: Request, res: Response) => {
     isRead: readBookIds.has(b.id),
     candidateCount: candidateCounts.get(b.id) || 0,
   })));
+});
+
+const lookupLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many lookups, please try again in a minute' },
+});
+
+// Someone is waiting for the answer, so give up rather than queue behind a long backoff
+const LOOKUP_MAX_WAIT_MS = 10_000;
+
+// Look up book details on Open Library — must come before /:id
+bookRoutes.get('/lookup', lookupLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { title, author } = req.query;
+    if (typeof title !== 'string' || !isValidStringField(title, 500)) {
+      throw new AppError(400, 'Title must be between 1 and 500 characters');
+    }
+    if (author !== undefined && (typeof author !== 'string' || author.length > 200)) {
+      throw new AppError(400, 'Author must be under 200 characters');
+    }
+
+    const results = await lookupBook(title.trim(), author?.trim() || undefined, { maxWaitMs: LOOKUP_MAX_WAIT_MS });
+    res.json({ results });
+  } catch (err) {
+    if (err instanceof OpenLibraryError) {
+      console.warn('Book lookup failed:', err.message);
+      next(new AppError(502, 'Open Library could not be reached. Please try again later or fill in the details yourself.'));
+      return;
+    }
+    next(err);
+  }
 });
 
 // Get book detail
@@ -158,32 +194,6 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
-function validateBookFields(body: Record<string, string | undefined>) {
-  const { title, author, year, country, originalLanguage, type, introduction } = body;
-
-  if (title !== undefined && !isValidStringField(title, 500)) {
-    throw new AppError(400, 'Title must be between 1 and 500 characters');
-  }
-  if (author !== undefined && !isValidStringField(author, 200)) {
-    throw new AppError(400, 'Author must be between 1 and 200 characters');
-  }
-  if (year && year.length > 30) {
-    throw new AppError(400, 'Year must be under 30 characters');
-  }
-  if (country && country.length > 50) {
-    throw new AppError(400, 'Country must be under 50 characters');
-  }
-  if (originalLanguage && originalLanguage.length > 50) {
-    throw new AppError(400, 'Original language must be under 50 characters');
-  }
-  if (type && !isValidBookType(type)) {
-    throw new AppError(400, 'Invalid book type');
-  }
-  if (introduction && introduction.length > 5000) {
-    throw new AppError(400, 'Introduction must be under 5000 characters');
-  }
-}
-
 // Create a book
 bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -193,13 +203,15 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
     }
     validateBookFields(req.body);
 
+    const trimmedTitle: string = title.trim();
+    const trimmedAuthor: string = author.trim();
     const now = new Date().toISOString();
-    const id = uuid();
+    const id = randomUUID();
 
     db.insert(schema.books).values({
       id,
-      title,
-      author,
+      title: trimmedTitle,
+      author: trimmedAuthor,
       year: year || null,
       country: country || null,
       originalLanguage: originalLanguage || null,
@@ -211,7 +223,7 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
     }).run();
 
     // Background cover fetch (non-blocking) — B8: catch errors
-    fetchCoverUrl(title, author).then(coverUrl => {
+    fetchCoverUrl(trimmedTitle, trimmedAuthor).then(coverUrl => {
       if (coverUrl) {
         db.update(schema.books)
           .set({ coverUrl })
@@ -307,8 +319,15 @@ bookRoutes.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
+let backfillInProgress = false;
+
 // Backfill covers for all books missing them (admin only)
 bookRoutes.post('/backfill-covers', requireAdmin, async (_req: Request, res: Response, next: NextFunction) => {
+  if (backfillInProgress) {
+    next(new AppError(409, 'A cover backfill is already running'));
+    return;
+  }
+  backfillInProgress = true;
   try {
     const booksWithoutCovers = db.select({ id: schema.books.id, title: schema.books.title, author: schema.books.author })
       .from(schema.books)
@@ -316,19 +335,20 @@ bookRoutes.post('/backfill-covers', requireAdmin, async (_req: Request, res: Res
       .all();
 
     let updated = 0;
+    // fetchCoverUrl is throttled to stay polite to Open Library
     for (const book of booksWithoutCovers) {
       const coverUrl = await fetchCoverUrl(book.title, book.author);
       if (coverUrl) {
         db.update(schema.books).set({ coverUrl }).where(eq(schema.books.id, book.id)).run();
         updated++;
       }
-      // Be polite to Open Library
-      await new Promise(resolve => setTimeout(resolve, 100));
     }
 
     res.json({ total: booksWithoutCovers.length, updated });
   } catch (err) {
     next(err);
+  } finally {
+    backfillInProgress = false;
   }
 });
 
@@ -362,7 +382,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
     if (!content?.trim()) throw new AppError(400, 'Comment content is required');
     if (content.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
 
-    const id = uuid();
+    const id = randomUUID();
     const now = new Date().toISOString();
 
     db.insert(schema.bookComments).values({
@@ -399,21 +419,31 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
 
     const now = new Date().toISOString();
     let imported = 0;
+    let skipped = 0;
     const errors: { row: number; error: string }[] = [];
 
     // B3: Wrap book import in transaction
     const importBooks = sqlite.transaction(() => {
+      const seen = getExistingBookKeys();
+
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         try {
+          assertStringFields(row);
           if (!row.title?.trim() || !row.author?.trim()) {
             errors.push({ row: i + 1, error: 'Title and author are required' });
             continue;
           }
           validateBookFields(row);
 
+          const key = bookKey(row.title, row.author);
+          if (seen.has(key)) {
+            skipped++;
+            continue;
+          }
+
           db.insert(schema.books).values({
-            id: uuid(),
+            id: randomUUID(),
             title: row.title.trim(),
             author: row.author.trim(),
             year: row.year?.trim() || null,
@@ -425,6 +455,7 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
             createdAt: now,
             updatedAt: now,
           }).run();
+          seen.add(key);
           imported++;
         } catch (err) {
           errors.push({ row: i + 1, error: err instanceof AppError ? err.message : 'Unknown error' });
@@ -433,7 +464,7 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
     });
 
     importBooks();
-    res.json({ imported, errors });
+    res.json({ imported, skipped, errors });
   } catch (err) {
     next(err);
   }
