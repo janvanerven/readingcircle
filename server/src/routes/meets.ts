@@ -434,11 +434,8 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(400, 'Use the candidate selection to choose a book');
     }
     const isClosed = meet.phase === 'completed' || meet.phase === 'cancelled';
-    if (isClosed && hostId !== undefined && hostId !== meet.hostId) {
-      throw new AppError(400, `The host of a ${meet.phase} meet cannot be changed`);
-    }
-    if (isClosed && selectedDate !== undefined) {
-      throw new AppError(400, `The date of a ${meet.phase} meet cannot be changed`);
+    if (isClosed) {
+      throw new AppError(400, `A ${meet.phase} meet can no longer be edited`);
     }
     if (meet.phase === 'reading' && selectedDate === null) {
       throw new AppError(400, 'A meet in the reading phase must keep a date');
@@ -538,9 +535,12 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
       }
 
       const now = new Date().toISOString();
+      // Announced once per meet, even after a trip back to draft
+      const announceVoting = phase === 'voting' && !meet.votingNotifiedAt;
       db.update(schema.meets)
         .set({
           phase,
+          ...(announceVoting && { votingNotifiedAt: now }),
           ...(phase === 'draft' && { votingPointsRevealed: false }),
           ...(clearSelectedBook && { selectedBookId: null }),
           updatedAt: now,
@@ -548,7 +548,7 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
         .where(eq(schema.meets.id, meetId))
         .run();
 
-      return { phase, meet };
+      return { phase, meet, announceVoting };
     })();
 
     // Send email notifications OUTSIDE transaction (fire-and-forget)
@@ -557,7 +557,7 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
       .where(and(eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`))
       .all();
 
-    if (result.phase === 'voting') {
+    if (result.announceVoting) {
       const host = db.select({ username: schema.users.username })
         .from(schema.users).where(eq(schema.users.id, result.meet.hostId)).get();
       const meetLabel = getMeetLabel(host?.username || 'Unknown', null);
@@ -643,11 +643,13 @@ meetRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
           continue;
         }
 
-        const hostUser = db
+        // Historical CSVs may name someone who has since been removed (and renamed)
+        const findHost = (name: string) => db
           .select({ id: schema.users.id })
           .from(schema.users)
-          .where(sql`lower(${schema.users.username}) = lower(${row.host})`)
+          .where(sql`lower(${schema.users.username}) = lower(${name})`)
           .get();
+        const hostUser = findHost(row.host) ?? findHost(`${row.host} (removed)`);
         if (!hostUser) {
           errors.push({ row: rowNum, error: `Host not found: ${row.host}` });
           continue;

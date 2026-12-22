@@ -189,6 +189,17 @@ userRoutes.patch('/:id/admin', requireAdmin, (req: Request, res: Response, next:
   }
 });
 
+// Usernames are unique, so a removed member gives theirs up for whoever registers next. The suffix
+// can't be typed: parentheses don't pass isValidUsername.
+function removedUsername(username: string): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${username} (removed)` : `${username} (removed ${n})`;
+    const taken = db.select({ id: schema.users.id }).from(schema.users)
+      .where(sql`lower(${schema.users.username}) = lower(${name})`).get();
+    if (!taken) return name;
+  }
+}
+
 // Remove user: erased if nothing refers to them, otherwise deactivated so their history keeps a name
 userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -223,6 +234,7 @@ userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: Next
       const now = new Date().toISOString();
       db.update(schema.users)
         .set({
+          username: removedUsername(user.username),
           disabledAt: now,
           email: '', // frees the address for a new invitation
           isAdmin: false,

@@ -174,9 +174,9 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
     changeName();
 
     const authUser = { id: user.id, username: newUsername, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
-    const accessToken = signAccessToken(authUser, user.tokenVersion);
     revokeSession(req.cookies?.refreshToken);
-    const refreshToken = createSession(user.id);
+    const { refreshToken, familyId } = createSession(user.id);
+    const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
 
     setRefreshCookie(res, refreshToken);
     res.json({ accessToken, user: authUser });
@@ -216,9 +216,9 @@ authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Re
 
     // Keep the current session alive with tokens for the new version
     const authUser = { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
-    const accessToken = signAccessToken(authUser, tokenVersion);
     revokeUserSessions(user.id);
-    const refreshToken = createSession(user.id);
+    const { refreshToken, familyId } = createSession(user.id);
+    const accessToken = signAccessToken(authUser, tokenVersion, familyId);
 
     setRefreshCookie(res, refreshToken);
     res.json({ ok: true, accessToken, user: authUser });

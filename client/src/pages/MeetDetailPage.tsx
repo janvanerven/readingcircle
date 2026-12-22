@@ -118,7 +118,6 @@ export function MeetDetailPage() {
             <div>
               <label className="block text-sm font-medium text-brown mb-1">{t('meetDetail.hostLabel')}</label>
               <select value={editForm.hostId} onChange={e => setEditForm({ ...editForm, hostId: e.target.value })}
-                disabled={meet.phase === 'completed' || meet.phase === 'cancelled'}
                 className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition">
                 {members.map(m => <option key={m.id} value={m.id}>{m.username}</option>)}
               </select>
@@ -159,7 +158,7 @@ export function MeetDetailPage() {
                 {meet.description && <p className="text-brown mt-3 whitespace-pre-wrap">{meet.description}</p>}
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
-                {isHostOrAdmin && (
+                {isHostOrAdmin && meet.phase !== 'completed' && meet.phase !== 'cancelled' && (
                   <button
                     onClick={async () => {
                       setEditForm({ hostId: meet.hostId, location: meet.location || '', description: meet.description || '' });

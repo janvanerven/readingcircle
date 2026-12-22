@@ -35,10 +35,42 @@ describe('removing members', () => {
     expect((await call(app, 'post', '/api/auth/refresh').set('Cookie', member.cookie)).status).toBe(401);
 
     const books = await call(app, 'get', '/api/books', admin.token);
-    expect(books.body).toEqual([expect.objectContaining({ title: 'Emma', addedByUsername: 'writer' })]);
+    expect(books.body).toEqual([expect.objectContaining({ title: 'Emma', addedByUsername: 'writer (removed)' })]);
     expect((await listMembers()).find(u => u.id === member.id)?.disabled).toBe(true);
     expect((await invite(app, admin.token, 'writer@example.com')).status).toBe(201);
     expect((await remove(member.id)).status).toBe(400);
+  });
+
+  it('lets a removed member come back under the old username, more than once', async () => {
+    const join = async () => {
+      const member = await createMember(app, admin.token, 'returner');
+      const book = await call(app, 'post', '/api/books', member.token)
+        .send({ title: `Book of ${member.id}`, author: 'X' });
+      expect(book.status).toBe(201);
+      return member;
+    };
+    const first = await join();
+    await remove(first.id);
+    const second = await join();
+    await remove(second.id);
+    const third = await join();
+
+    const names = new Map((await listMembers()).map(u => [u.id, u.username]));
+    expect([first, second, third].map(m => names.get(m.id)))
+      .toEqual(['returner (removed)', 'returner (removed 2)', 'returner']);
+    const books = await call(app, 'get', '/api/books', admin.token);
+    expect(books.body).toContainEqual(expect.objectContaining({
+      title: `Book of ${first.id}`, addedByUsername: 'returner (removed)',
+    }));
+  });
+
+  it('still finds a removed host by their old name when importing past meets', async () => {
+    const member = await createMember(app, admin.token, 'veteran');
+    await call(app, 'post', '/api/books', member.token).send({ title: 'Persuasion', author: 'Jane Austen' });
+    await remove(member.id);
+    const res = await call(app, 'post', '/api/meets/import', admin.token)
+      .send({ meets: [{ sequence: 1, host: 'Veteran', book: 'Persuasion' }] });
+    expect(res.body).toEqual({ imported: 1, errors: [] });
   });
 
   it('refuses while the member hosts an active meet, but not after it is cancelled', async () => {

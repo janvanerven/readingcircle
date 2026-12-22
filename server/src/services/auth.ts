@@ -13,10 +13,10 @@ import { isValidUsername, isValidEmail } from '../utils/validation';
 
 const ACCESS_TOKEN_EXPIRY = '15m';
 
-// tokenVersion lets authenticate() reject access tokens issued before a revocation
-export function signAccessToken(user: AuthUser, tokenVersion: number): string {
+// tokenVersion and familyId let authenticate() reject access tokens after a revocation or logout
+export function signAccessToken(user: AuthUser, tokenVersion: number, familyId: string): string {
   return jwt.sign(
-    { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, tokenVersion },
+    { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, tokenVersion, familyId },
     JWT_SECRET,
     { algorithm: JWT_ALGORITHM, expiresIn: ACCESS_TOKEN_EXPIRY },
   );
@@ -88,8 +88,8 @@ export async function login(username: string, password: string) {
     locale: user.locale,
   };
 
-  const accessToken = signAccessToken(authUser, user.tokenVersion);
-  const refreshToken = createSession(user.id);
+  const { refreshToken, familyId } = createSession(user.id);
+  const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
 
   return { accessToken, refreshToken, user: authUser };
 }
@@ -113,7 +113,7 @@ export async function refreshAccessToken(refreshToken: string) {
     locale: user.locale,
   };
 
-  const accessToken = signAccessToken(authUser, user.tokenVersion);
+  const accessToken = signAccessToken(authUser, user.tokenVersion, rotated.familyId);
 
   return { accessToken, refreshToken: rotated.refreshToken, user: authUser };
 }
@@ -172,8 +172,8 @@ export async function setupAccount(userId: string, username: string, password: s
     locale: user.locale,
   };
 
-  const accessToken = signAccessToken(authUser, user.tokenVersion);
-  const refreshToken = createSession(user.id);
+  const { refreshToken, familyId } = createSession(user.id);
+  const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
 
   return { accessToken, refreshToken, user: authUser };
 }
@@ -294,8 +294,8 @@ export async function registerWithInvitation(token: string, username: string, pa
     locale,
   };
 
-  const accessToken = signAccessToken(authUser, 0);
-  const refreshToken = createSession(userId);
+  const { refreshToken, familyId } = createSession(userId);
+  const accessToken = signAccessToken(authUser, 0, familyId);
 
   return { accessToken, refreshToken, user: authUser };
 }

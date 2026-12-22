@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { eq } from 'drizzle-orm';
 import { JWT_SECRET, JWT_ALGORITHM } from '../config';
 import { db, schema } from '../db';
+import { isSessionActive } from '../services/sessions';
 
 export interface AuthUser {
   id: string;
@@ -28,7 +29,7 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
   }
 
   const token = authHeader.substring(7);
-  let payload: { id: string; tokenVersion?: number };
+  let payload: { id: string; tokenVersion?: number; familyId?: string };
   try {
     payload = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALGORITHM] }) as typeof payload;
   } catch {
@@ -46,7 +47,8 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
     disabledAt: schema.users.disabledAt,
   }).from(schema.users).where(eq(schema.users.id, payload.id)).get();
 
-  if (!user || user.disabledAt || user.tokenVersion !== payload.tokenVersion) {
+  if (!user || user.disabledAt || user.tokenVersion !== payload.tokenVersion
+    || !payload.familyId || !isSessionActive(user.id, payload.familyId)) {
     res.status(401).json({ error: 'Invalid or expired token' });
     return;
   }

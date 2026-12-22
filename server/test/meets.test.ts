@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import * as email from '../src/services/email';
 import { call, createMember, setupAdmin, setupApp, type App } from './helpers';
 
 let app: App;
@@ -118,6 +119,21 @@ describe('back to draft', () => {
     expect(await meet.get()).toMatchObject({ phase: 'draft', myVotes: [] });
   });
 
+  it('does not announce the vote a second time', async () => {
+    const send = vi.spyOn(email, 'sendVotingOpenedEmail').mockResolvedValue();
+    const meet = await createMeet();
+    await meet.addCandidate(books[0]!);
+    await meet.addCandidate(books[1]!);
+    await meet.phase('voting');
+    expect(send).toHaveBeenCalled();
+
+    send.mockClear();
+    await meet.phase('draft');
+    expect((await meet.phase('voting')).status).toBe(200);
+    expect(send).not.toHaveBeenCalled();
+    send.mockRestore();
+  });
+
   it('is not possible once scores are revealed', async () => {
     const meet = await createMeet();
     await meet.addCandidate(books[0]!);
@@ -146,5 +162,27 @@ describe('completed meets', () => {
     expect((await call(app, 'post', `${meet.url}/date-options/select`, host).send({ dateOptionId: dateId })).status).toBe(400);
     expect((await meet.phase('cancelled')).status).toBe(400);
     expect((await call(app, 'delete', meet.url, admin)).status).toBe(400);
+  });
+
+  it.each(['completed', 'cancelled'])('are read-only once %s', async (phase) => {
+    const meet = await createMeet();
+    const candidateId = await meet.addCandidate(books[0]!);
+    const dateId = await meet.addDate('2027-02-01T19:00');
+    if (phase === 'completed') {
+      await meet.select(books[0]!);
+      await call(app, 'post', `${meet.url}/date-options/select`, host).send({ dateOptionId: dateId });
+      await meet.phase('reading');
+    }
+    expect((await meet.phase(phase)).status).toBe(200);
+
+    for (const change of [{ location: 'Elsewhere' }, { description: 'New' }]) {
+      const res = await call(app, 'put', meet.url, admin).send(change);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(`A ${phase} meet can no longer be edited`);
+    }
+    expect((await call(app, 'post', `${meet.url}/candidates`, host).send({ bookId: books[1] })).status).toBe(400);
+    expect((await call(app, 'delete', `${meet.url}/candidates/${candidateId}`, host)).status).toBe(400);
+    expect((await call(app, 'post', `${meet.url}/date-options`, host).send({ dateTime: '2027-03-01T19:00' })).status).toBe(400);
+    expect((await call(app, 'delete', `${meet.url}/date-options/${dateId}`, host)).status).toBe(400);
   });
 });

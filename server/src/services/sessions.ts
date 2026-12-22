@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { eq, lt } from 'drizzle-orm';
+import { and, eq, lt } from 'drizzle-orm';
 import { db, schema, sqlite } from '../db';
 import { generateRefreshToken, deriveNextRefreshToken, hashRefreshToken } from '../utils/tokens';
 
@@ -33,20 +33,30 @@ function revokeFamily(familyId: string): void {
 }
 
 // Starts a new session family and returns its refresh token
-export function createSession(userId: string): string {
+export function createSession(userId: string): { refreshToken: string; familyId: string } {
   pruneExpiredSessions();
-  const token = generateRefreshToken();
-  insertSession(userId, randomUUID(), token);
-  return token;
+  const refreshToken = generateRefreshToken();
+  const familyId = randomUUID();
+  insertSession(userId, familyId, refreshToken);
+  return { refreshToken, familyId };
+}
+
+// Revocation deletes a family's rows. Rotation keeps them, so any row means the session is live.
+export function isSessionActive(userId: string, familyId: string): boolean {
+  return !!db.select({ id: schema.refreshSessions.id }).from(schema.refreshSessions)
+    .where(and(eq(schema.refreshSessions.familyId, familyId), eq(schema.refreshSessions.userId, userId)))
+    .get();
 }
 
 // Exchanges a refresh token for the next one in its family. Returns null if it is
 // unknown, expired or replayed; a replay also revokes the whole family.
-export function rotateSession(presentedToken: string): { userId: string; refreshToken: string } | null {
+export function rotateSession(presentedToken: string): RotatedSession | null {
   return rotate(presentedToken);
 }
 
-const rotate = sqlite.transaction((presentedToken: string): { userId: string; refreshToken: string } | null => {
+type RotatedSession = { userId: string; familyId: string; refreshToken: string };
+
+const rotate = sqlite.transaction((presentedToken: string): RotatedSession | null => {
   const now = new Date();
   let token = presentedToken;
   let session = findSession(token);
@@ -62,7 +72,7 @@ const rotate = sqlite.transaction((presentedToken: string): { userId: string; re
       token = deriveNextRefreshToken(token);
       session = findSession(token);
     }
-    return session ? { userId: session.userId, refreshToken: token } : null;
+    return session ? { userId: session.userId, familyId: session.familyId, refreshToken: token } : null;
   }
 
   const nextToken = deriveNextRefreshToken(token);
@@ -71,7 +81,7 @@ const rotate = sqlite.transaction((presentedToken: string): { userId: string; re
     .set({ usedAt: now.toISOString(), replacedBy: nextId })
     .where(eq(schema.refreshSessions.id, session.id))
     .run();
-  return { userId: session.userId, refreshToken: nextToken };
+  return { userId: session.userId, familyId: session.familyId, refreshToken: nextToken };
 });
 
 // Revokes the session family a refresh token belongs to (logout)

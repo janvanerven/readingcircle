@@ -169,6 +169,9 @@ export function initializeDatabase(sqlite: DatabaseType) {
   addColumn('books', 'cover_url', 'TEXT');
   addColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('users', 'disabled_at', 'TEXT');
+  addColumn('meets', 'voting_notified_at', 'TEXT');
+  // Meets already voting were announced before this column existed
+  sqlite.exec(`UPDATE meets SET voting_notified_at = updated_at WHERE phase = 'voting' AND voting_notified_at IS NULL`);
 
   // Server-side refresh sessions
   sqlite.exec(`

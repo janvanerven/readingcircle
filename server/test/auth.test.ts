@@ -75,6 +75,20 @@ describe('refresh sessions', () => {
     expect((await refresh(session)).status).toBe(401);
   });
 
+  it('rejects the access token as soon as its own session logs out', async () => {
+    const one = await login(app, 'boss', PASSWORD);
+    const two = await login(app, 'boss', PASSWORD);
+    const me = (accessToken: string) => call(app, 'get', '/api/auth/me', accessToken);
+
+    // Rotating within a session leaves the earlier access token usable
+    expect((await refresh(refreshCookie(one))).status).toBe(200);
+    expect((await me(one.body.accessToken)).status).toBe(200);
+
+    await call(app, 'post', '/api/auth/logout').set('Cookie', refreshCookie(one));
+    expect((await me(one.body.accessToken)).status).toBe(401);
+    expect((await me(two.body.accessToken)).status).toBe(200);
+  });
+
   it('rejects a missing or unknown cookie', async () => {
     expect((await call(app, 'post', '/api/auth/refresh')).status).toBe(401);
     expect((await refresh('refreshToken=nonsense')).status).toBe(401);
@@ -82,6 +96,9 @@ describe('refresh sessions', () => {
 });
 
 describe('invitations', () => {
+  // The replay above revoked the session the setup token belonged to
+  beforeAll(async () => { token = (await login(app, 'boss', PASSWORD)).body.accessToken; });
+
   it('registers a member through the invite link, once', async () => {
     const invitation = await invite(app, token, 'Ann@Example.com');
     expect(invitation.status).toBe(201);

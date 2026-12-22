@@ -57,6 +57,7 @@ export const meets = sqliteTable('meets', {
   location: text('location'),
   description: text('description'),
   votingPointsRevealed: integer('voting_points_revealed', { mode: 'boolean' }).notNull().default(false),
+  votingNotifiedAt: text('voting_notified_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
