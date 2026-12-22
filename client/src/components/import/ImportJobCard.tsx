@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -40,6 +40,7 @@ export function ImportJobCard() {
     return () => controller.abort();
   }, [t]);
 
+  const rowSaves = useRef(0);
   const jobId = job?.id;
   const processing = !!job && isProcessing(job.status);
 
@@ -140,12 +141,22 @@ export function ImportJobCard() {
   const updateRow = useCallback(async (rowId: string, update: RowUpdate) => {
     if (!jobId) return;
     setSavingRows(n => n + 1);
+    rowSaves.current++;
     try {
       const row = await api<ImportJobRow>(`/import-jobs/${jobId}/rows/${rowId}`, {
         method: 'PUT',
         body: JSON.stringify(update),
       });
       setJob(current => current && { ...current, rows: current.rows.map(r => (r.id === row.id ? row : r)) });
+      // One edit can affect other rows, so reload them all in the background
+      const save = ++rowSaves.current;
+      api<ImportJob>(`/import-jobs/${jobId}`)
+        .then(next => {
+          // A later save makes this answer stale
+          if (save !== rowSaves.current) return;
+          setJob(current => (current?.id === next.id ? { ...current, rows: next.rows } : current));
+        })
+        .catch(() => {});
     } finally {
       setSavingRows(n => n - 1);
     }

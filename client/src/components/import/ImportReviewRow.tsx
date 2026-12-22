@@ -91,6 +91,25 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
     if (Object.keys(update).length === 0 || await save(update)) setDraft(null);
   };
 
+  // A title-only match may be another book with the same title
+  const hasOtherMatches = status === 'matched' && !row.input.author?.trim() && row.candidates.length > 1;
+
+  const candidateList = (
+    <ul className="space-y-1.5">
+      {row.candidates.map((candidate, index) => (
+        <li key={`${candidate.sourceKey}-${index}`}>
+          <button type="button" disabled={disabled || saving} onClick={() => save({ candidateIndex: index })}
+            className="w-full flex items-center gap-3 text-left px-3 py-2 rounded-lg border border-warm-gray bg-cream/50 hover:border-burgundy hover:bg-cream transition-colors text-sm text-brown disabled:opacity-50">
+            <span aria-hidden="true"><BookCover coverUrl={candidate.coverUrl} title="" size="sm" /></span>
+            <span className="min-w-0 break-words">
+              {[candidate.title, candidate.author, candidate.year].filter(Boolean).join(' — ')}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
   const details = [resolved.year, resolved.country, resolved.originalLanguage, resolved.type].filter(Boolean).join(' · ');
 
   return (
@@ -112,7 +131,7 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
             )}
             {status === 'duplicate' && <p className="text-xs text-brown mt-1">{t('importJob.alreadyInList')}</p>}
             {status === 'not_found' && <p className="text-xs text-brown mt-1">{t('importJob.notFoundHint')}</p>}
-            {row.message && <p className="text-xs text-red-700 mt-1">{row.message}</p>}
+            {row.message && <p className={`text-xs mt-1 ${status === 'error' ? 'text-red-700' : 'text-brown'}`}>{row.message}</p>}
           </div>
           <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 flex-shrink-0">
             <span className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full ${statusClass}`}>
@@ -150,20 +169,15 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
             <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
             {t('importJob.chooseCandidate')}
           </p>
-          <ul className="space-y-1.5">
-            {row.candidates.map((candidate, index) => (
-              <li key={`${candidate.sourceKey}-${index}`}>
-                <button type="button" disabled={disabled || saving} onClick={() => save({ candidateIndex: index })}
-                  className="w-full flex items-center gap-3 text-left px-3 py-2 rounded-lg border border-warm-gray bg-cream/50 hover:border-burgundy hover:bg-cream transition-colors text-sm text-brown disabled:opacity-50">
-                  <span aria-hidden="true"><BookCover coverUrl={candidate.coverUrl} title="" size="sm" /></span>
-                  <span className="min-w-0 break-words">
-                    {[candidate.title, candidate.author, candidate.year].filter(Boolean).join(' — ')}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {candidateList}
         </div>
+      )}
+
+      {hasOtherMatches && !draft && (
+        <details className="sm:ml-10">
+          <summary className="cursor-pointer text-xs text-brown-light hover:text-brown">{t('importJob.otherMatches')}</summary>
+          <div className="mt-1.5">{candidateList}</div>
+        </details>
       )}
 
       {draft && (

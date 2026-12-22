@@ -4,7 +4,7 @@ import { authenticate, requireSetupComplete, requireAdmin } from '../middleware/
 import { db, schema, sqlite } from '../db';
 import { eq, and, sql, inArray } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
-import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
+import { VOTING_POINTS_TOTAL, type AvailabilityStatus } from '@readingcircle/shared';
 import { isValidAvailability, isValidIsoDate } from '../utils/validation';
 import { sendVotingOpenedEmail, sendBookSelectedEmail } from '../services/email';
 
@@ -838,7 +838,8 @@ meetRoutes.post('/:id/candidates/select', (req: Request, res: Response, next: Ne
         throw new AppError(400, 'Cannot directly select a book when there are multiple candidates. Start the voting phase instead.');
       }
       // Verify the bookId is the single candidate
-      if (candidates.length === 1 && candidates[0].bookId !== bookId) {
+      // (with none, any book would pass and bypass the candidate list)
+      if (candidates.length === 0 || candidates[0].bookId !== bookId) {
         throw new AppError(400, 'Can only select the sole candidate book');
       }
     } else if (meet.phase === 'voting') {
@@ -1144,7 +1145,7 @@ meetRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
 
         if (existing) {
           db.update(schema.meetDateVotes)
-            .set({ availability: vote.availability as any })
+            .set({ availability: vote.availability as AvailabilityStatus })
             .where(eq(schema.meetDateVotes.id, existing.id))
             .run();
         } else {
@@ -1152,7 +1153,7 @@ meetRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
             id: uuid(),
             dateOptionId: vote.dateOptionId,
             userId: req.user!.id,
-            availability: vote.availability as any,
+            availability: vote.availability as AvailabilityStatus,
           }).run();
         }
       }

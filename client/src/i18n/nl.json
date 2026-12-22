@@ -376,6 +376,7 @@
   "importJob.alreadyInList": "Staat al in de lijst",
   "importJob.notFoundHint": "Voeg via Bewerken een auteur toe zodat het boek kan worden geïmporteerd.",
   "importJob.chooseCandidate": "Welk boek bedoel je?",
+  "importJob.otherMatches": "Andere resultaten",
   "importJob.edit": "Bewerken",
   "importJob.editRow": "{{title}} bewerken",
   "importJob.skip": "Overslaan",

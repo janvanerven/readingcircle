@@ -420,6 +420,10 @@ async function resolveRow(row: RowRecord): Promise<RowOutcome | null> {
     } catch (err) {
       if (!(err instanceof OpenLibraryError)) throw err;
       if (!err.retryable || row.attempts + attempt >= MAX_ATTEMPTS) {
+        // A row that names both title and author is complete enough to import as it is
+        if (title && author) {
+          return { status: 'matched', confidence: null, message: 'Lookup unavailable; imported without extra details' };
+        }
         return { status: 'error', message: err.message };
       }
       await sleep(RETRY_DELAY_MS * 2 ** (attempt - 1));

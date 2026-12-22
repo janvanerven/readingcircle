@@ -208,6 +208,18 @@ For development with hot reload:
 npm run dev
 ```
 
+## Development
+
+```bash
+npm ci
+npm run dev        # server and client with reload
+npm run lint       # ESLint (correctness rules only, no formatting)
+npm run typecheck  # includes the test files
+npm test           # Vitest; in-memory database, no network access needed
+```
+
+Tests live in `shared/test/` and `server/test/`.
+
 ## CI/CD
 
 The repository includes a GitHub Actions workflow (`.github/workflows/docker-publish.yml`) that automatically builds and pushes multi-architecture Docker images (linux/amd64 and linux/arm64) to Docker Hub on every push to `main` or when a version tag is created.

@@ -29,7 +29,7 @@ export function validatePassword(password: string): string | null {
   if (requireNumber && !/[0-9]/.test(password)) {
     return 'Password must contain at least one number';
   }
-  if (requireSpecial && !/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+  if (requireSpecial && !/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password)) {
     return 'Password must contain at least one special character';
   }
   return null;

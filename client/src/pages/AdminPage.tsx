@@ -4,9 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
 import { ImportJobCard } from '@/components/import/ImportJobCard';
 import { api } from '@/lib/api';
-import { parseCsv } from '@/lib/csv';
 import { Shield, ShieldOff, Download, Upload, X, AlertCircle, CheckCircle, Trash2, UserPlus, Mail, Users, Image } from 'lucide-react';
-import { BOOK_TYPES } from '@readingcircle/shared';
+import { BOOK_TYPES, parseCsv } from '@readingcircle/shared';
 import type { UserResponse, InvitationResponse } from '@readingcircle/shared';
 import { formatDate } from '@/lib/utils';
 

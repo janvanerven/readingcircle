@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Upload, X, FileText, Search } from 'lucide-react';
-import { parseCsv } from '@/lib/csv';
+import { parseCsv } from '@readingcircle/shared';
 import { MAX_IMPORT_ROWS, rowsFromLines, rowsFromRecords, type ImportInputRow } from '@/lib/importJobs';
 import { ErrorAlert } from './ErrorAlert';
 

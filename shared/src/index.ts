@@ -219,7 +219,6 @@ export interface UpdateMeetRequest {
   hostId?: string;
   location?: string;
   description?: string;
-  selectedBookId?: string | null;
   selectedDate?: string | null;
 }
 

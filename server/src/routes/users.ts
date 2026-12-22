@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
 import { revokeUserSessions } from '../services/sessions';
 
@@ -202,13 +202,13 @@ userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: Next
     if (!user) throw new AppError(404, 'User not found');
     if (user.disabledAt) throw new AppError(400, 'This member has already been removed');
 
-    // A10: Check if user hosts any meets
-    const hostedMeets = db.select({ id: schema.meets.id })
+    // A10: An active meet needs a host; finished ones just keep the name
+    const activeMeet = db.select({ id: schema.meets.id })
       .from(schema.meets)
-      .where(eq(schema.meets.hostId, id))
-      .all();
-    if (hostedMeets.length > 0) {
-      throw new AppError(400, 'Cannot remove user who is hosting meets. Reassign or delete their meets first.');
+      .where(and(eq(schema.meets.hostId, id), inArray(schema.meets.phase, ['draft', 'voting', 'reading'])))
+      .get();
+    if (activeMeet) {
+      throw new AppError(400, 'Cannot remove a user who is hosting active meets. Reassign or cancel their active meets first.');
     }
 
     const removeUser = sqlite.transaction((): boolean => {

@@ -376,6 +376,7 @@
   "importJob.alreadyInList": "Already in the list",
   "importJob.notFoundHint": "Use Edit to add an author so it can be imported.",
   "importJob.chooseCandidate": "Which book do you mean?",
+  "importJob.otherMatches": "Other matches",
   "importJob.edit": "Edit",
   "importJob.editRow": "Edit {{title}}",
   "importJob.skip": "Skip",

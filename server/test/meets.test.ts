@@ -1,0 +1,150 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { call, createMember, setupAdmin, setupApp, type App } from './helpers';
+
+let app: App;
+let admin: string;
+let host: string;
+let member: string;
+let books: string[];
+
+beforeAll(async () => {
+  app = await setupApp();
+  admin = (await setupAdmin(app)).token;
+  host = (await createMember(app, admin, 'host')).token;
+  member = (await createMember(app, admin, 'member')).token;
+  await call(app, 'post', '/api/books/import', admin)
+    .send({ books: ['A', 'B', 'C'].map(title => ({ title, author: 'X' })) });
+  const list = (await call(app, 'get', '/api/books', admin)).body as { id: string; title: string }[];
+  books = list.sort((a, b) => a.title.localeCompare(b.title)).map(b => b.id);
+});
+
+async function createMeet() {
+  const id = (await call(app, 'post', '/api/meets', host).send({})).body.id as string;
+  const url = `/api/meets/${id}`;
+  return {
+    url,
+    get: async () => (await call(app, 'get', url, host)).body,
+    phase: (phase: string) => call(app, 'post', `${url}/phase`, host).send({ phase }),
+    addCandidate: async (bookId: string) =>
+      (await call(app, 'post', `${url}/candidates`, host).send({ bookId })).body.id as string,
+    addDate: async (dateTime: string) =>
+      (await call(app, 'post', `${url}/date-options`, host).send({ dateTime })).body.id as string,
+    select: (bookId: string) => call(app, 'post', `${url}/candidates/select`, host).send({ bookId }),
+    resolveTie: (bookId: string) => call(app, 'post', `${url}/candidates/resolve-tie`, host).send({ bookId }),
+    vote: (token: string, votes: { candidateId: string; points: number }[]) =>
+      call(app, 'post', `${url}/votes`, token).send({ votes }),
+    reveal: () => call(app, 'post', `${url}/votes/reveal`, host),
+  };
+}
+
+describe('starting the vote', () => {
+  it('needs at least two candidates or two date options', async () => {
+    const meet = await createMeet();
+    expect((await meet.phase('voting')).status).toBe(400);
+    await meet.addCandidate(books[0]!);
+    await meet.addDate('2027-01-10T19:00');
+    expect((await meet.phase('voting')).status).toBe(400);
+    await meet.addCandidate(books[1]!);
+    expect((await meet.phase('voting')).status).toBe(200);
+  });
+
+  it('can start with two date options and no candidates', async () => {
+    const meet = await createMeet();
+    await meet.addDate('2027-01-10T19:00');
+    await meet.addDate('2027-01-11T19:00');
+    expect((await meet.phase('voting')).status).toBe(200);
+  });
+
+  it('is only for the host or an admin', async () => {
+    const meet = await createMeet();
+    expect((await call(app, 'post', `${meet.url}/phase`, member).send({ phase: 'cancelled' })).status).toBe(403);
+  });
+});
+
+describe('choosing a book', () => {
+  it('cannot be done around the candidates', async () => {
+    const meet = await createMeet();
+    expect((await call(app, 'put', meet.url, host).send({ selectedBookId: books[0] })).status).toBe(400);
+    expect((await meet.select(books[0]!)).status).toBe(400);
+    await meet.addCandidate(books[0]!);
+    expect((await meet.select(books[1]!)).status).toBe(400);
+    expect((await meet.select(books[0]!)).status).toBe(200);
+  });
+
+  it('goes to a top scorer after the reveal, and votes are then closed', async () => {
+    const meet = await createMeet();
+    const a = await meet.addCandidate(books[0]!);
+    const b = await meet.addCandidate(books[1]!);
+    await meet.phase('voting');
+
+    expect((await meet.vote(member, [{ candidateId: a, points: 3 }])).status).toBe(400);
+    expect((await meet.vote(member, [{ candidateId: a, points: 10 }, { candidateId: b, points: 5 }])).status).toBe(200);
+    expect((await meet.get()).candidates[0].points).toBeUndefined();
+    expect((await meet.select(books[0]!)).status).toBe(400);
+
+    expect((await meet.reveal()).status).toBe(200);
+    expect((await meet.vote(host, [{ candidateId: b, points: 15 }])).status).toBe(400);
+    expect((await meet.select(books[1]!)).status).toBe(400);
+    expect((await meet.resolveTie(books[0]!)).body.error).toBe('There is no tie to resolve');
+    expect((await meet.select(books[0]!)).status).toBe(200);
+  });
+
+  it('can break a real tie, but only among the tied books', async () => {
+    const meet = await createMeet();
+    const a = await meet.addCandidate(books[0]!);
+    const b = await meet.addCandidate(books[1]!);
+    await meet.addCandidate(books[2]!);
+    await meet.phase('voting');
+    await meet.vote(member, [{ candidateId: a, points: 15 }]);
+    await meet.vote(host, [{ candidateId: b, points: 15 }]);
+    expect((await meet.resolveTie(books[0]!)).status).toBe(400);
+    await meet.reveal();
+    expect((await meet.resolveTie(books[2]!)).status).toBe(400);
+    expect((await meet.resolveTie(books[1]!)).status).toBe(200);
+    expect((await meet.get()).selectedBookId).toBe(books[1]);
+  });
+});
+
+describe('back to draft', () => {
+  it('discards the point votes', async () => {
+    const meet = await createMeet();
+    const a = await meet.addCandidate(books[0]!);
+    await meet.addCandidate(books[1]!);
+    await meet.phase('voting');
+    await meet.vote(host, [{ candidateId: a, points: 15 }]);
+    expect((await meet.get()).myVotes).toHaveLength(1);
+
+    expect((await meet.phase('draft')).status).toBe(200);
+    expect(await meet.get()).toMatchObject({ phase: 'draft', myVotes: [] });
+  });
+
+  it('is not possible once scores are revealed', async () => {
+    const meet = await createMeet();
+    await meet.addCandidate(books[0]!);
+    await meet.addCandidate(books[1]!);
+    await meet.phase('voting');
+    await meet.reveal();
+    expect((await meet.phase('draft')).status).toBe(400);
+  });
+});
+
+describe('completed meets', () => {
+  it('keep their host, date, book and phase', async () => {
+    const meet = await createMeet();
+    await meet.addCandidate(books[0]!);
+    const dateId = await meet.addDate('2027-02-01T19:00');
+    await meet.select(books[0]!);
+    expect((await meet.phase('reading')).status).toBe(400);
+    await call(app, 'post', `${meet.url}/date-options/select`, host).send({ dateOptionId: dateId });
+    expect((await meet.phase('reading')).status).toBe(200);
+    expect((await meet.phase('completed')).status).toBe(200);
+
+    expect((await call(app, 'put', meet.url, admin).send({ selectedDate: '2027-03-01' })).status).toBe(400);
+    expect((await call(app, 'put', meet.url, admin).send({ hostId: 'someone-else' })).status).toBe(400);
+    expect((await call(app, 'put', meet.url, admin).send({ selectedBookId: books[1] })).status).toBe(400);
+    expect((await meet.select(books[0]!)).status).toBe(400);
+    expect((await call(app, 'post', `${meet.url}/date-options/select`, host).send({ dateOptionId: dateId })).status).toBe(400);
+    expect((await meet.phase('cancelled')).status).toBe(400);
+    expect((await call(app, 'delete', meet.url, admin)).status).toBe(400);
+  });
+});
