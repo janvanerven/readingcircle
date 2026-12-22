@@ -183,21 +183,6 @@ export function PhaseStepper({
         </div>
       )}
 
-      {/* Host/admin delete button for completed meets */}
-      {isHostOrAdmin && currentPhase === 'completed' && (
-        <div className="flex items-center gap-2 mt-4 justify-end">
-          <button
-            type="button"
-            onClick={() => setShowDeleteConfirm(true)}
-            className="p-2 text-brown-lighter hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-            title={t('meetDetail.deleteMeet')}
-            aria-label={t('meetDetail.deleteMeet')}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
       {/* Phase change confirmation */}
       {pendingPhase && pendingPhase !== 'cancelled' && (
         <div className="mt-3 p-4 rounded-lg border bg-cream border-warm-gray">

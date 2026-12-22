@@ -11,6 +11,8 @@ export function setOnAuthError(handler: () => void) {
   onAuthError = handler;
 }
 
+// Resolves to null only when the server rejects the session (401/403). Any other
+// failure (429, 5xx, network) throws, so the caller keeps the session.
 let refreshPromise: Promise<string | null> | null = null;
 
 async function refreshToken(): Promise<string | null> {
@@ -22,12 +24,14 @@ async function refreshToken(): Promise<string | null> {
         method: 'POST',
         credentials: 'include',
       });
-      if (!res.ok) return null;
+      if (res.status === 401 || res.status === 403) return null;
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: 'Request failed' }));
+        throw new ApiError(res.status, body.error || 'Request failed', body.code);
+      }
       const data = await res.json();
       accessToken = data.accessToken;
       return data.accessToken;
-    } catch {
-      return null;
     } finally {
       refreshPromise = null;
     }

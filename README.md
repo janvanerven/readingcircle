@@ -33,6 +33,8 @@ A self-hosted book club web application for managing book selections, meetings, 
 | `ADMIN_PASSWORD` | **Yes** | — | Password for the initial admin account. Must meet password requirements (8+ chars, upper, lower, number, special). |
 | `DATABASE_PATH` | No | `/app/data/readingcircle.db` | Path to the SQLite database file inside the container. |
 | `PORT` | No | `3000` | Port the server listens on. |
+| `NODE_ENV` | No | `production` (set by the Docker image) | Set to `development` for local development. Any other value requires `JWT_SECRET` and `JWT_REFRESH_SECRET` to be set. |
+| `TRUST_PROXY` | No | `loopback` | Express trust-proxy setting. Set to `1` when running behind a single reverse proxy such as Traefik or nginx in Docker, so rate limiting sees real client IPs. |
 | `APP_URL` | No | `http://localhost:3000` | Public URL of the application (used in invitation emails). |
 | `SMTP_HOST` | No | — | SMTP server hostname for sending invitation emails. |
 | `SMTP_PORT` | No | `587` | SMTP server port. |
@@ -41,7 +43,7 @@ A self-hosted book club web application for managing book selections, meetings, 
 | `SMTP_PASS` | No | — | SMTP authentication password. |
 | `SMTP_FROM` | No | — | Sender email address for outgoing emails. |
 
-> **Note:** If SMTP is not configured, invitation emails are logged to the console instead of being sent. You can copy the invite link from the server logs.
+> **Note:** If SMTP is not configured, the admin page shows a copyable invite link after creating an invitation.
 
 ## Quick Start with Docker
 
@@ -136,6 +138,7 @@ services:
       - ADMIN_USERNAME=admin
       - ADMIN_PASSWORD=MyP@ssw0rd!
       - APP_URL=https://readingcircle.example.com
+      - TRUST_PROXY=1
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.readingcircle.rule=Host(`readingcircle.example.com`)"

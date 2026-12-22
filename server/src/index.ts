@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
 import path from 'path';
+import { TRUST_PROXY } from './config';
 import { seedAdmin, initDummyHash } from './services/auth';
 import { authRoutes } from './routes/auth';
 import { userRoutes } from './routes/users';
@@ -19,8 +20,8 @@ import { sqlite } from './db';
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
-// Trust first proxy (nginx)
-app.set('trust proxy', 'loopback');
+// Which reverse proxies to trust for the client IP (configurable via TRUST_PROXY)
+app.set('trust proxy', TRUST_PROXY);
 
 // Security headers
 app.use(helmet({
@@ -36,10 +37,11 @@ app.use(helmet({
   },
 }));
 
-// Global rate limit
-app.use(rateLimit({
+// Global API rate limit (/auth/refresh has its own, looser limiter)
+app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
+  skip: (req) => req.path === '/auth/refresh',
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later' },
@@ -50,6 +52,8 @@ app.use(cors({
   origin: process.env.NODE_ENV === 'production' ? false : 'http://localhost:5173',
   credentials: true,
 }));
+// Admin imports can hold up to 500 rows, so they get a larger body limit
+app.use(['/api/books/import', '/api/meets/import'], express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 

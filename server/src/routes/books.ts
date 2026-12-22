@@ -4,7 +4,7 @@ import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/
 import { db, schema, sqlite } from '../db';
 import { eq, ne, and, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
-import { isValidStringField, isValidBookType } from '../utils/validation';
+import { isValidStringField, isValidBookType, isOptionalString } from '../utils/validation';
 import { fetchCoverUrl } from '../lib/openlibrary';
 
 export const bookRoutes = Router();
@@ -158,7 +158,25 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
+const BOOK_TEXT_FIELDS = ['title', 'author', 'year', 'country', 'originalLanguage', 'type', 'introduction'] as const;
+
+function assertStringFields(body: Record<string, unknown>) {
+  for (const field of BOOK_TEXT_FIELDS) {
+    if (!isOptionalString(body[field])) {
+      throw new AppError(400, `${field} must be a string`);
+    }
+  }
+}
+
+// Key used to detect duplicate books on import
+function bookKey(title: string, author: string): string {
+  return [title, author]
+    .map(s => s.trim().toLowerCase().replace(/\s+/g, ' '))
+    .join('\u0000');
+}
+
 function validateBookFields(body: Record<string, string | undefined>) {
+  assertStringFields(body);
   const { title, author, year, country, originalLanguage, type, introduction } = body;
 
   if (title !== undefined && !isValidStringField(title, 500)) {
@@ -193,13 +211,15 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
     }
     validateBookFields(req.body);
 
+    const trimmedTitle: string = title.trim();
+    const trimmedAuthor: string = author.trim();
     const now = new Date().toISOString();
     const id = uuid();
 
     db.insert(schema.books).values({
       id,
-      title,
-      author,
+      title: trimmedTitle,
+      author: trimmedAuthor,
       year: year || null,
       country: country || null,
       originalLanguage: originalLanguage || null,
@@ -211,7 +231,7 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
     }).run();
 
     // Background cover fetch (non-blocking) — B8: catch errors
-    fetchCoverUrl(title, author).then(coverUrl => {
+    fetchCoverUrl(trimmedTitle, trimmedAuthor).then(coverUrl => {
       if (coverUrl) {
         db.update(schema.books)
           .set({ coverUrl })
@@ -307,8 +327,15 @@ bookRoutes.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
+let backfillInProgress = false;
+
 // Backfill covers for all books missing them (admin only)
 bookRoutes.post('/backfill-covers', requireAdmin, async (_req: Request, res: Response, next: NextFunction) => {
+  if (backfillInProgress) {
+    next(new AppError(409, 'A cover backfill is already running'));
+    return;
+  }
+  backfillInProgress = true;
   try {
     const booksWithoutCovers = db.select({ id: schema.books.id, title: schema.books.title, author: schema.books.author })
       .from(schema.books)
@@ -329,6 +356,8 @@ bookRoutes.post('/backfill-covers', requireAdmin, async (_req: Request, res: Res
     res.json({ total: booksWithoutCovers.length, updated });
   } catch (err) {
     next(err);
+  } finally {
+    backfillInProgress = false;
   }
 });
 
@@ -399,18 +428,33 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
 
     const now = new Date().toISOString();
     let imported = 0;
+    let skipped = 0;
     const errors: { row: number; error: string }[] = [];
 
     // B3: Wrap book import in transaction
     const importBooks = sqlite.transaction(() => {
+      const seen = new Set(
+        db.select({ title: schema.books.title, author: schema.books.author })
+          .from(schema.books)
+          .all()
+          .map(b => bookKey(b.title, b.author))
+      );
+
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         try {
+          assertStringFields(row);
           if (!row.title?.trim() || !row.author?.trim()) {
             errors.push({ row: i + 1, error: 'Title and author are required' });
             continue;
           }
           validateBookFields(row);
+
+          const key = bookKey(row.title, row.author);
+          if (seen.has(key)) {
+            skipped++;
+            continue;
+          }
 
           db.insert(schema.books).values({
             id: uuid(),
@@ -425,6 +469,7 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
             createdAt: now,
             updatedAt: now,
           }).run();
+          seen.add(key);
           imported++;
         } catch (err) {
           errors.push({ row: i + 1, error: err instanceof AppError ? err.message : 'Unknown error' });
@@ -433,7 +478,7 @@ bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
     });
 
     importBooks();
-    res.json({ imported, errors });
+    res.json({ imported, skipped, errors });
   } catch (err) {
     next(err);
   }

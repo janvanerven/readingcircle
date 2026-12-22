@@ -5,7 +5,7 @@ import { db, schema, sqlite } from '../db';
 import { eq, and, sql, inArray } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
 import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
-import { isValidAvailability } from '../utils/validation';
+import { isValidAvailability, isValidIsoDate } from '../utils/validation';
 import { sendVotingOpenedEmail, sendBookSelectedEmail } from '../services/email';
 
 export const meetRoutes = Router();
@@ -21,6 +21,28 @@ function getMeetLabel(hostUsername: string, selectedBookTitle: string | null): s
   return selectedBookTitle
     ? `${selectedBookTitle} at ${hostUsername}`
     : `Draft Meet by ${hostUsername}`;
+}
+
+// Book ids of the candidates sharing the highest point total
+function getTopCandidateBookIds(meetId: string): string[] {
+  const candidates = db.select().from(schema.meetCandidates)
+    .where(eq(schema.meetCandidates.meetId, meetId)).all();
+  // B5: Batch query instead of N+1 per-candidate
+  const votes = db.select({
+    candidateId: schema.meetCandidateVotes.candidateId,
+    points: schema.meetCandidateVotes.points,
+  })
+    .from(schema.meetCandidateVotes)
+    .where(eq(schema.meetCandidateVotes.meetId, meetId))
+    .all();
+  const pointsByCandidate = new Map<string, number>();
+  for (const v of votes) {
+    pointsByCandidate.set(v.candidateId, (pointsByCandidate.get(v.candidateId) || 0) + v.points);
+  }
+  const maxPoints = Math.max(...candidates.map(c => pointsByCandidate.get(c.id) || 0));
+  return candidates
+    .filter(c => (pointsByCandidate.get(c.id) || 0) === maxPoints)
+    .map(c => c.bookId);
 }
 
 // List all meets
@@ -417,6 +439,15 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
         .where(and(eq(schema.users.id, hostId), eq(schema.users.isTemporary, false))).get();
       if (!hostUser) throw new AppError(400, 'Invalid host user');
     }
+    if (selectedBookId !== undefined && selectedBookId !== null) {
+      const book = typeof selectedBookId === 'string'
+        ? db.select({ id: schema.books.id }).from(schema.books).where(eq(schema.books.id, selectedBookId)).get()
+        : undefined;
+      if (!book) throw new AppError(400, 'Invalid selected book');
+    }
+    if (selectedDate !== undefined && selectedDate !== null && !isValidIsoDate(selectedDate)) {
+      throw new AppError(400, 'Invalid date/time value');
+    }
 
     db.update(schema.meets)
       .set({
@@ -593,6 +624,21 @@ meetRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
         }
 
         const createdAt = new Date(Date.UTC(2000, 0, 1) + (seq - 1) * 60000).toISOString();
+        const existing = db
+          .select({ id: schema.meets.id })
+          .from(schema.meets)
+          .where(and(
+            eq(schema.meets.phase, 'completed'),
+            eq(schema.meets.createdAt, createdAt),
+            eq(schema.meets.hostId, hostUser.id),
+            eq(schema.meets.selectedBookId, book.id),
+          ))
+          .get();
+        if (existing) {
+          errors.push({ row: rowNum, error: 'already imported' });
+          continue;
+        }
+
         const meetId = uuid();
 
         db.insert(schema.meets).values({
@@ -645,12 +691,16 @@ meetRoutes.post('/:id/candidates', (req: Request, res: Response, next: NextFunct
     if (!book) throw new AppError(404, 'Book not found');
 
     // B6: Candidate limit
-    const existingCandidates = db.select({ id: schema.meetCandidates.id })
+    const existingCandidates = db.select({ id: schema.meetCandidates.id, bookId: schema.meetCandidates.bookId })
       .from(schema.meetCandidates)
       .where(eq(schema.meetCandidates.meetId, req.params.id as string))
       .all();
     if (existingCandidates.length >= 20) {
       throw new AppError(400, 'Maximum 20 candidates per meet');
+    }
+
+    if (existingCandidates.some(c => c.bookId === bookId)) {
+      throw new AppError(409, 'This book is already a candidate in this meet');
     }
 
     const id = uuid();
@@ -703,10 +753,20 @@ meetRoutes.delete('/:id/candidates/:candidateId', (req: Request, res: Response, 
     }
 
     // A3: Scope delete to this meet to prevent IDOR
-    db.delete(schema.meetCandidates).where(and(
+    const candidateFilter = and(
       eq(schema.meetCandidates.id, req.params.candidateId as string),
       eq(schema.meetCandidates.meetId, req.params.id as string),
-    )).run();
+    );
+    const candidate = db.select({ bookId: schema.meetCandidates.bookId })
+      .from(schema.meetCandidates).where(candidateFilter).get();
+    db.delete(schema.meetCandidates).where(candidateFilter).run();
+
+    if (candidate && candidate.bookId === meet.selectedBookId) {
+      db.update(schema.meets)
+        .set({ selectedBookId: null, updatedAt: new Date().toISOString() })
+        .where(eq(schema.meets.id, req.params.id as string))
+        .run();
+    }
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -743,30 +803,11 @@ meetRoutes.post('/:id/candidates/select', (req: Request, res: Response, next: Ne
         throw new AppError(400, 'Scores must be revealed before selecting a book');
       }
 
-      // B5: Batch query instead of N+1 per-candidate
-      const allVotesForMeet = db.select({
-        candidateId: schema.meetCandidateVotes.candidateId,
-        points: schema.meetCandidateVotes.points,
-      })
-        .from(schema.meetCandidateVotes)
-        .where(eq(schema.meetCandidateVotes.meetId, req.params.id as string))
-        .all();
-      const pointsByCandidate = new Map<string, number>();
-      for (const v of allVotesForMeet) {
-        pointsByCandidate.set(v.candidateId, (pointsByCandidate.get(v.candidateId) || 0) + v.points);
-      }
-      const candidatePoints = candidates.map(c => ({
-        bookId: c.bookId,
-        totalPoints: pointsByCandidate.get(c.id) || 0,
-      }));
-
-      if (candidatePoints.length === 0) {
+      if (candidates.length === 0) {
         throw new AppError(400, 'No candidates to select from');
       }
-      const maxPoints = Math.max(...candidatePoints.map(c => c.totalPoints));
-      const topCandidates = candidatePoints.filter(c => c.totalPoints === maxPoints);
 
-      if (!topCandidates.some(c => c.bookId === bookId)) {
+      if (!getTopCandidateBookIds(meet.id).includes(bookId)) {
         throw new AppError(400, 'Can only select a book that has the highest number of votes');
       }
     } else {
@@ -803,6 +844,7 @@ meetRoutes.post('/:id/votes', (req: Request, res: Response, next: NextFunction) 
     const meet = db.select().from(schema.meets).where(eq(schema.meets.id, req.params.id as string)).get();
     if (!meet) throw new AppError(404, 'Meet not found');
     if (meet.phase !== 'voting') throw new AppError(400, 'Voting is only allowed during the voting phase');
+    if (meet.votingPointsRevealed) throw new AppError(400, 'Votes cannot be changed after scores are revealed');
 
     const { votes } = req.body as { votes: { candidateId: string; points: number }[] };
     if (!votes || !Array.isArray(votes)) throw new AppError(400, 'votes array is required');
@@ -900,6 +942,7 @@ meetRoutes.post('/:id/votes/reveal', (req: Request, res: Response, next: NextFun
     if (!isHostOrAdmin(meet, req.user!.id, req.user!.isAdmin)) {
       throw new AppError(403, 'Only the host or an admin can reveal scores');
     }
+    if (meet.phase !== 'voting') throw new AppError(400, 'Scores can only be revealed during the voting phase');
 
     const now = new Date().toISOString();
     db.update(schema.meets)
@@ -935,6 +978,12 @@ meetRoutes.post('/:id/candidates/resolve-tie', (req: Request, res: Response, nex
         eq(schema.meetCandidates.bookId, bookId),
       )).get();
     if (!candidate) throw new AppError(400, 'The selected book is not a candidate in this meet');
+
+    const topBookIds = getTopCandidateBookIds(meet.id);
+    if (topBookIds.length < 2) throw new AppError(400, 'There is no tie to resolve');
+    if (!topBookIds.includes(bookId)) {
+      throw new AppError(400, 'Can only select one of the tied top-scoring books');
+    }
 
     const now = new Date().toISOString();
     db.update(schema.meets)
@@ -1110,6 +1159,15 @@ meetRoutes.post('/:id/top5', (req: Request, res: Response, next: NextFunction) =
     const { entries } = req.body as { entries: { bookId: string; rank: number }[] };
     if (!entries || !Array.isArray(entries)) throw new AppError(400, 'entries array is required');
 
+    for (const entry of entries) {
+      if (!entry || typeof entry.bookId !== 'string' || !entry.bookId) {
+        throw new AppError(400, 'Each entry requires a bookId');
+      }
+      if (!Number.isInteger(entry.rank) || entry.rank < 1 || entry.rank > 5) {
+        throw new AppError(400, 'Rank must be an integer between 1 and 5');
+      }
+    }
+
     // Validate no duplicate ranks
     const ranks = entries.map(e => e.rank);
     if (new Set(ranks).size !== ranks.length) {
@@ -1138,9 +1196,6 @@ meetRoutes.post('/:id/top5', (req: Request, res: Response, next: NextFunction) =
     for (const entry of entries) {
       if (!validBookIds.has(entry.bookId)) {
         throw new AppError(400, 'Only books that have been selected in completed or current meets can be in your Top 5');
-      }
-      if (entry.rank < 1 || entry.rank > 5) {
-        throw new AppError(400, 'Rank must be between 1 and 5');
       }
     }
 

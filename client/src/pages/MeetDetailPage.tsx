@@ -25,6 +25,7 @@ export function MeetDetailPage() {
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const [members, setMembers] = useState<UserResponse[]>([]);
+  const [deleteError, setDeleteError] = useState('');
 
   const loadMeet = useCallback(async () => {
     const currentId = id;
@@ -161,10 +162,13 @@ export function MeetDetailPage() {
                   <button
                     onClick={async () => {
                       setEditForm({ hostId: meet.hostId, location: meet.location || '', description: meet.description || '' });
+                      setEditError('');
                       try {
                         const users = await api<UserResponse[]>('/users');
                         setMembers(users.filter(u => !u.isTemporary));
-                      } catch { /* ignore */ }
+                      } catch {
+                        setEditError(t('common.loadError'));
+                      }
                       setEditing(true);
                     }}
                     className="p-2 text-brown-lighter hover:text-burgundy hover:bg-burgundy/5 rounded-lg transition-colors"
@@ -205,9 +209,13 @@ export function MeetDetailPage() {
                 {isHostOrAdmin && (
                   <button
                     onClick={async () => {
-                      if (confirm(t('meetDetail.confirmDelete'))) {
+                      if (!confirm(t('meetDetail.confirmDelete'))) return;
+                      setDeleteError('');
+                      try {
                         await api(`/meets/${meet.id}`, { method: 'DELETE' });
                         navigate('/meets');
+                      } catch (err: unknown) {
+                        setDeleteError(err instanceof Error ? err.message : t('common.actionFailed'));
                       }
                     }}
                     className="p-2 text-brown-lighter hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -219,6 +227,7 @@ export function MeetDetailPage() {
                 )}
               </div>
             )}
+            {deleteError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mt-3">{deleteError}</div>}
           </>
         )}
       </div>
@@ -450,22 +459,16 @@ function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState('');
 
+  // Serialised so that reloading the meet keeps unsubmitted points unless the saved votes changed
+  const savedPoints = JSON.stringify(meet.candidates
+    .map(c => [c.id, meet.myVotes?.find(v => v.candidateId === c.id)?.points ?? 0] as const)
+    .sort(([a], [b]) => a.localeCompare(b)));
+
   useEffect(() => {
     // Initialize with user's existing votes or empty distribution
-    const init: Record<string, number> = {};
-    meet.candidates.forEach(c => { init[c.id] = 0; });
-
-    // Populate with existing votes
-    if (meet.myVotes && meet.myVotes.length > 0) {
-      for (const v of meet.myVotes) {
-        if (v.candidateId in init) {
-          init[v.candidateId] = v.points;
-        }
-      }
-    }
-    setPoints(init);
+    setPoints(Object.fromEntries(JSON.parse(savedPoints) as [string, number][]));
     setInitialized(true);
-  }, [meet.candidates, meet.myVotes]);
+  }, [savedPoints]);
 
   const totalUsed = Object.values(points).reduce((s, v) => s + v, 0);
   const remaining = VOTING_POINTS_TOTAL - totalUsed;
@@ -579,16 +582,15 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
     return toLocalDateTimeInput(d);
   });
 
+  // Serialised so that reloading the meet keeps unsaved choices unless the saved availability changed
+  const savedAvailability = JSON.stringify(meet.dateOptions
+    .map(opt => [opt.id, opt.votes.find(v => v.userId === user?.id)?.availability || 'no_response'] as const)
+    .sort(([a], [b]) => a.localeCompare(b)));
+
   // Initialize votes from existing data for the current user
   useEffect(() => {
-    if (!user || !meet.dateOptions.length) return;
-    const init: Record<string, string> = {};
-    for (const opt of meet.dateOptions) {
-      const myVote = opt.votes.find(v => v.userId === user.id);
-      init[opt.id] = myVote?.availability || 'no_response';
-    }
-    setVotes(init);
-  }, [meet.dateOptions, user]);
+    setVotes(Object.fromEntries(JSON.parse(savedAvailability) as [string, string][]));
+  }, [savedAvailability]);
 
   const addDateOption = async () => {
     if (!newDateTime) return;
@@ -886,11 +888,13 @@ function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailResponse; book
             .map(m => m.selectedBookId!)
         );
         if (!cancelled) setEligibleBookIds(validBookIds);
-      } catch { /* ignore */ }
+      } catch {
+        if (!cancelled) setError(t('common.loadError'));
+      }
     }
     load();
     return () => { cancelled = true; };
-  }, []);
+  }, [t]);
 
   const eligibleBooks = books.filter(b => eligibleBookIds.has(b.id));
 
@@ -928,7 +932,15 @@ function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailResponse; book
           <Trophy className="w-5 h-5 text-burgundy" />
           {t('meetDetail.top5Books')}
         </h2>
-        <button onClick={() => setShowForm(!showForm)} className="text-sm text-burgundy hover:text-burgundy-light font-medium">
+        <button onClick={() => {
+          if (!showForm) {
+            // Start from the saved ranking
+            setEntries([...myEntries]
+              .sort((a, b) => a.rank - b.rank)
+              .map((e, i) => ({ bookId: e.bookId, rank: i + 1 })));
+          }
+          setShowForm(!showForm);
+        }} className="text-sm text-burgundy hover:text-burgundy-light font-medium">
           {myEntries.length > 0 ? t('meetDetail.updateMyTop5') : t('meetDetail.addMyTop5')}
         </button>
       </div>
@@ -964,7 +976,7 @@ function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailResponse; book
           {entries
             .sort((a, b) => a.rank - b.rank)
             .map((entry, idx) => {
-              const book = eligibleBooks.find(b => b.id === entry.bookId);
+              const book = books.find(b => b.id === entry.bookId);
               return (
                 <div key={entry.bookId} className="flex items-center gap-2 p-2 bg-white rounded-lg border border-warm-gray-light">
                   <span className="w-6 h-6 rounded-full bg-burgundy text-white text-xs flex items-center justify-center font-medium flex-shrink-0">{idx + 1}</span>

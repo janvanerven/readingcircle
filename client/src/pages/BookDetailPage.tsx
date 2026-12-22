@@ -20,6 +20,8 @@ export function BookDetailPage() {
   const [loading, setLoading] = useState(true);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [commentError, setCommentError] = useState('');
+  const [readError, setReadError] = useState('');
 
   // Edit state
   const [editing, setEditing] = useState(false);
@@ -108,6 +110,7 @@ export function BookDetailPage() {
     e.preventDefault();
     if (!comment.trim()) return;
     setSubmitting(true);
+    setCommentError('');
     try {
       await api(`/books/${id}/comments`, {
         method: 'POST',
@@ -115,8 +118,8 @@ export function BookDetailPage() {
       });
       setComment('');
       loadBook();
-    } catch {
-      // ignore
+    } catch (err: unknown) {
+      setCommentError(err instanceof Error ? err.message : t('common.actionFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -124,6 +127,7 @@ export function BookDetailPage() {
 
   const toggleRead = async () => {
     if (!book) return;
+    setReadError('');
     try {
       if (book.userHasRead) {
         await api(`/users/me/books/${id}`, { method: 'DELETE' });
@@ -131,8 +135,8 @@ export function BookDetailPage() {
         await api(`/users/me/books/${id}`, { method: 'POST' });
       }
       loadBook();
-    } catch {
-      // ignore
+    } catch (err: unknown) {
+      setReadError(err instanceof Error ? err.message : t('common.actionFailed'));
     }
   };
 
@@ -305,6 +309,7 @@ export function BookDetailPage() {
                   </button>
                   <span className="text-sm text-brown-lighter">{t('bookDetail.addedByOn', { name: book.addedByUsername, date: formatDate(book.createdAt) })}</span>
                 </div>
+                {readError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mt-3">{readError}</div>}
               </div>
               {canEditOrDelete && (
                 <div className="flex items-center gap-2 flex-shrink-0">
@@ -443,6 +448,8 @@ export function BookDetailPage() {
             ))}
           </div>
         )}
+
+        {commentError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mb-3">{commentError}</div>}
 
         <form onSubmit={handleComment} className="flex gap-3">
           <label htmlFor="book-comment" className="sr-only">{t('bookDetail.addComment')}</label>

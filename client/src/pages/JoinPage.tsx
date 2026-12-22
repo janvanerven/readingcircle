@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { LanguageToggle } from '@/components/LanguageToggle';
 
 export function JoinPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const { updateUser } = useAuth();
@@ -49,7 +49,7 @@ export function JoinPage() {
     try {
       const data = await api<{ accessToken: string; user: { id: string; username: string; isAdmin: boolean; isTemporary: boolean; locale: string } }>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ token, username, password }),
+        body: JSON.stringify({ token, username, password, locale: i18n.language.startsWith('nl') ? 'nl' : 'en' }),
       });
       updateUser(data.user, data.accessToken);
       navigate('/');

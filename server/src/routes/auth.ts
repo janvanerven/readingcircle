@@ -1,13 +1,13 @@
 import { Router, Request, Response, NextFunction, CookieOptions } from 'express';
 import { v4 as uuid } from 'uuid';
 import { rateLimit } from 'express-rate-limit';
-import { login, refreshAccessToken, setupAccount, registerWithInvitation, validateInvitation } from '../services/auth';
+import { login, refreshAccessToken, setupAccount, registerWithInvitation, validateInvitation, signAccessToken } from '../services/auth';
 import { authenticate, requireSetupComplete } from '../middleware/auth';
 import { IS_PRODUCTION } from '../config';
 import { db, schema, sqlite } from '../db';
 import { eq, and, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
-import { generateAccessToken, generateRefreshToken, generateMagicLinkToken } from '../utils/tokens';
+import { generateRefreshToken, generateMagicLinkToken } from '../utils/tokens';
 import { isValidUsername, isValidEmail } from '../utils/validation';
 import { AppError } from '../middleware/error';
 import { sendPasswordResetEmail } from '../services/email';
@@ -28,6 +28,13 @@ const authLimiter = rateLimit({
   message: { error: 'Too many attempts, please try again later' },
 });
 
+// Refresh runs on every page load and token expiry, so it needs a looser limit
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  message: { error: 'Too many requests, please try again later' },
+});
+
 authRoutes.post('/login', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { username, password } = req.body;
@@ -44,7 +51,7 @@ authRoutes.post('/login', authLimiter, async (req: Request, res: Response, next:
 });
 
 // A6: Rate limit on /refresh
-authRoutes.post('/refresh', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
+authRoutes.post('/refresh', refreshLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const token = req.cookies?.refreshToken;
     if (!token) {
@@ -90,12 +97,12 @@ authRoutes.get('/invitation/:token', async (req: Request, res: Response, next: N
 
 authRoutes.post('/register', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { token, username, password } = req.body;
+    const { token, username, password, locale } = req.body;
     if (!token || !username || !password) {
       res.status(400).json({ error: 'Token, username, and password are required' });
       return;
     }
-    const result = await registerWithInvitation(token, username, password);
+    const result = await registerWithInvitation(token, username, password, locale === 'nl' ? 'nl' : 'en');
     res.cookie('refreshToken', result.refreshToken, REFRESH_COOKIE_OPTIONS);
     res.json({ accessToken: result.accessToken, user: result.user });
   } catch (err) {
@@ -135,7 +142,7 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
     }
 
     const valid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!valid) throw new AppError(401, 'Current password is incorrect');
+    if (!valid) throw new AppError(400, 'Current password is incorrect');
 
     const changeName = sqlite.transaction(() => {
       const existing = db.select().from(schema.users).where(sql`lower(${schema.users.username}) = ${newUsername.toLowerCase()}`).get();
@@ -153,7 +160,7 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
     changeName();
 
     const authUser = { id: user.id, username: newUsername, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
-    const accessToken = generateAccessToken(authUser);
+    const accessToken = signAccessToken(authUser, user.tokenVersion);
     const refreshToken = generateRefreshToken(user.id, user.tokenVersion);
 
     res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
@@ -176,7 +183,8 @@ authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Re
     if (!user) throw new AppError(404, 'User not found');
 
     const valid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!valid) throw new AppError(401, 'Current password is incorrect');
+    // 400, not 401: the client treats 401 as an expired session
+    if (!valid) throw new AppError(400, 'Current password is incorrect');
 
     const validationError = validatePassword(newPassword);
     if (validationError) throw new AppError(400, validationError);
@@ -184,12 +192,20 @@ authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Re
     const passwordHash = await hashPassword(newPassword);
     const now = new Date().toISOString();
 
+    const tokenVersion = user.tokenVersion + 1;
+
     db.update(schema.users)
-      .set({ passwordHash, tokenVersion: user.tokenVersion + 1, updatedAt: now })
+      .set({ passwordHash, tokenVersion, updatedAt: now })
       .where(eq(schema.users.id, req.user!.id))
       .run();
 
-    res.json({ ok: true });
+    // Keep the current session alive with tokens for the new version
+    const authUser = { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
+    const accessToken = signAccessToken(authUser, tokenVersion);
+    const refreshToken = generateRefreshToken(user.id, tokenVersion);
+
+    res.cookie('refreshToken', refreshToken, REFRESH_COOKIE_OPTIONS);
+    res.json({ ok: true, accessToken, user: authUser });
   } catch (err) {
     next(err);
   }
@@ -254,7 +270,10 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
       });
 
       createReset();
-      await sendPasswordResetEmail(normalizedEmail, token, user.locale);
+      // Send in the background: response time and SMTP failures must not reveal whether the email is known
+      sendPasswordResetEmail(normalizedEmail, token, user.locale).catch((err) => {
+        console.error('Failed to send password reset email:', err);
+      });
     }
 
     // Always return 200
