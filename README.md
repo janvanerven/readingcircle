@@ -28,14 +28,14 @@ A self-hosted book club web application for managing book selections, meetings, 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `JWT_SECRET` | **Yes** | — | Secret key for signing JWT access tokens. Use a long random string. |
-| `JWT_REFRESH_SECRET` | **Yes** | — | Secret key for signing JWT refresh tokens. Use a different long random string. |
+| `JWT_REFRESH_SECRET` | **Yes** | — | Secret key for deriving refresh tokens. Use a different long random string. |
 | `ADMIN_USERNAME` | **Yes** | — | Username for the initial admin account (created on first startup). |
 | `ADMIN_PASSWORD` | **Yes** | — | Password for the initial admin account. Must meet password requirements (8+ chars, upper, lower, number, special). |
 | `DATABASE_PATH` | No | `/app/data/readingcircle.db` | Path to the SQLite database file inside the container. |
 | `PORT` | No | `3000` | Port the server listens on. |
 | `NODE_ENV` | No | `production` (set by the Docker image) | Set to `development` for local development. Any other value requires `JWT_SECRET` and `JWT_REFRESH_SECRET` to be set. |
 | `TRUST_PROXY` | No | `loopback` | Express trust-proxy setting. Set to `1` when running behind a single reverse proxy such as Traefik or nginx in Docker, so rate limiting sees real client IPs. |
-| `APP_URL` | No | `http://localhost:3000` | Public URL of the application (used in invitation emails). |
+| `APP_URL` | No | `http://localhost:3000` | Public URL of the application (used in emails). Its scheme matters: with `https://` the login cookie is HTTPS-only and HSTS is on; with `http://` these are off so the app works on a plain-HTTP LAN. Always set it to your `https://` address when serving over HTTPS. |
 | `SMTP_HOST` | No | — | SMTP server hostname for sending invitation emails. |
 | `SMTP_PORT` | No | `587` | SMTP server port. |
 | `SMTP_SECURE` | No | `false` | Set to `true` for port 465 (SSL), `false` for STARTTLS. |
@@ -162,6 +162,31 @@ networks:
 2. Log in with the `ADMIN_USERNAME` and `ADMIN_PASSWORD` you configured
 3. Complete the first-time setup (set a new password and email)
 4. Invite other members from the Members page
+
+## Seeding and importing books
+
+### Default books on first startup
+
+If a seed file exists, a new installation starts with the books in it. The file is applied once, only while the reading list is empty, and needs no network access. The books are added in the name of the first admin.
+
+The default location is `server/seed/books.csv` (`/app/server/seed/books.csv` in the container). It is part of the image if it is there when the image is built; you can also mount your own file. See [`server/seed/README.md`](server/seed/README.md) for the columns.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SEED_BOOKS_FILE` | `server/seed/books.csv` | Path to the CSV file with default books. |
+| `SEED_BOOKS` | — | Set to `false` to start with an empty reading list. |
+
+Rows without an author are not seeded. Use the import below for those.
+
+### Importing a list of titles
+
+Admins can import a CSV file on the Admin page, up to 500 rows at a time. Only `title` is required:
+
+1. The server looks each row up on [Open Library](https://openlibrary.org) in the background, at most one request per second, and fills in missing details such as author, year and cover. Values from your file are never overwritten. You can leave the page; an import also continues after a server restart.
+2. When all rows are done, you review the result: correct details, choose between candidates (this replaces the title and author), or skip rows. Books that are already on the list are marked as duplicates.
+3. Only after you confirm are the matched rows added to the reading list.
+
+This needs outgoing access to `openlibrary.org`. Set `OPENLIBRARY_BASE_URL` to use a mirror.
 
 ## Data Persistence
 

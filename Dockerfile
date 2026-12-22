@@ -38,6 +38,7 @@ RUN npm ci --omit=dev
 # Copy built artifacts
 COPY --from=builder /app/shared/dist shared/dist
 COPY --from=builder /app/server/dist server/dist
+COPY --from=builder /app/server/seed server/seed
 COPY --from=builder /app/client/dist client/dist
 
 # Create non-root user and data directory

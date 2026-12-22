@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { APP_URL } from '../config';
 
 function escapeHtml(str: string): string {
   return str
@@ -42,7 +43,6 @@ function getTransporter(): nodemailer.Transporter {
   return transporter;
 }
 
-const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 const FROM = process.env.SMTP_FROM || 'noreply@readingcircle.local';
 
 export function getInvitationUrl(token: string): string {

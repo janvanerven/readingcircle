@@ -42,9 +42,10 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
     isAdmin: schema.users.isAdmin,
     isTemporary: schema.users.isTemporary,
     tokenVersion: schema.users.tokenVersion,
+    disabledAt: schema.users.disabledAt,
   }).from(schema.users).where(eq(schema.users.id, payload.id)).get();
 
-  if (!user || user.tokenVersion !== payload.tokenVersion) {
+  if (!user || user.disabledAt || user.tokenVersion !== payload.tokenVersion) {
     res.status(401).json({ error: 'Invalid or expired token' });
     return;
   }

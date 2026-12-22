@@ -281,7 +281,11 @@ meetRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
     // Vote status (who has voted)
     const allUsers = db.select({ id: schema.users.id, username: schema.users.username })
       .from(schema.users)
-      .where(eq(schema.users.isTemporary, false))
+      .where(and(
+        eq(schema.users.isTemporary, false),
+        // Removed members are only listed where they voted
+        sql`(${schema.users.disabledAt} IS NULL OR ${schema.users.id} IN (SELECT user_id FROM meet_candidate_votes WHERE meet_id = ${req.params.id as string}))`,
+      ))
       .all();
 
     const usersWhoVoted = db
@@ -424,7 +428,21 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(403, 'Only the host or an admin can update this meet');
     }
 
-    const { hostId, location, description, selectedBookId, selectedDate } = req.body;
+    const { hostId, location, description, selectedDate } = req.body;
+    // The book is only chosen through candidates/select or candidates/resolve-tie
+    if (req.body.selectedBookId !== undefined) {
+      throw new AppError(400, 'Use the candidate selection to choose a book');
+    }
+    const isClosed = meet.phase === 'completed' || meet.phase === 'cancelled';
+    if (isClosed && hostId !== undefined && hostId !== meet.hostId) {
+      throw new AppError(400, `The host of a ${meet.phase} meet cannot be changed`);
+    }
+    if (isClosed && selectedDate !== undefined) {
+      throw new AppError(400, `The date of a ${meet.phase} meet cannot be changed`);
+    }
+    if (meet.phase === 'reading' && selectedDate === null) {
+      throw new AppError(400, 'A meet in the reading phase must keep a date');
+    }
     // B6: Input validation
     if (location !== undefined && typeof location === 'string' && location.length > 500) {
       throw new AppError(400, 'Location must be under 500 characters');
@@ -436,14 +454,8 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
 
     if (hostId !== undefined) {
       const hostUser = db.select({ id: schema.users.id }).from(schema.users)
-        .where(and(eq(schema.users.id, hostId), eq(schema.users.isTemporary, false))).get();
+        .where(and(eq(schema.users.id, hostId), eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`)).get();
       if (!hostUser) throw new AppError(400, 'Invalid host user');
-    }
-    if (selectedBookId !== undefined && selectedBookId !== null) {
-      const book = typeof selectedBookId === 'string'
-        ? db.select({ id: schema.books.id }).from(schema.books).where(eq(schema.books.id, selectedBookId)).get()
-        : undefined;
-      if (!book) throw new AppError(400, 'Invalid selected book');
     }
     if (selectedDate !== undefined && selectedDate !== null && !isValidIsoDate(selectedDate)) {
       throw new AppError(400, 'Invalid date/time value');
@@ -454,7 +466,6 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
         ...(hostId !== undefined && { hostId }),
         ...(location !== undefined && { location }),
         ...(description !== undefined && { description }),
-        ...(selectedBookId !== undefined && { selectedBookId }),
         ...(selectedDate !== undefined && { selectedDate }),
         updatedAt: now,
       })
@@ -482,13 +493,37 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
 
       const validTransitions: Record<string, string[]> = {
         draft: ['voting', 'reading', 'cancelled'],
-        voting: ['reading', 'cancelled'],
+        voting: ['draft', 'reading', 'cancelled'],
         reading: ['completed', 'cancelled'],
       };
 
       const allowed = validTransitions[meet.phase];
       if (!allowed || !allowed.includes(phase)) {
         throw new AppError(400, `Cannot transition from ${meet.phase} to ${phase}`);
+      }
+
+      let clearSelectedBook = false;
+      // Voting needs something to vote on, otherwise the meet gets stuck
+      if (phase === 'voting') {
+        const candidateCount = db.select({ id: schema.meetCandidates.id }).from(schema.meetCandidates)
+          .where(eq(schema.meetCandidates.meetId, meetId)).all().length;
+        const dateOptionCount = db.select({ id: schema.meetDateOptions.id }).from(schema.meetDateOptions)
+          .where(eq(schema.meetDateOptions.meetId, meetId)).all().length;
+        if (candidateCount < 2 && dateOptionCount < 2) {
+          throw new AppError(400, 'Add at least 2 candidate books or 2 date options before starting the vote');
+        }
+        // A book picked while it was the only candidate would hide the vote
+        clearSelectedBook = candidateCount >= 2;
+      }
+
+      // Back to draft: candidates may change, so the point votes are discarded
+      if (phase === 'draft') {
+        if (meet.votingPointsRevealed) {
+          throw new AppError(400, 'Cannot go back to draft after scores are revealed');
+        }
+        db.delete(schema.meetCandidateVotes)
+          .where(eq(schema.meetCandidateVotes.meetId, meetId))
+          .run();
       }
 
       // Validate transition to reading: must have selected book and date
@@ -504,7 +539,12 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
 
       const now = new Date().toISOString();
       db.update(schema.meets)
-        .set({ phase, updatedAt: now })
+        .set({
+          phase,
+          ...(phase === 'draft' && { votingPointsRevealed: false }),
+          ...(clearSelectedBook && { selectedBookId: null }),
+          updatedAt: now,
+        })
         .where(eq(schema.meets.id, meetId))
         .run();
 
@@ -514,7 +554,7 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
     // Send email notifications OUTSIDE transaction (fire-and-forget)
     const recipients = db.select({ email: schema.users.email, locale: schema.users.locale })
       .from(schema.users)
-      .where(eq(schema.users.isTemporary, false))
+      .where(and(eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`))
       .all();
 
     if (result.phase === 'voting') {
@@ -784,6 +824,10 @@ meetRoutes.post('/:id/candidates/select', (req: Request, res: Response, next: Ne
 
     const { bookId } = req.body;
     if (!bookId) throw new AppError(400, 'bookId is required');
+    const book = typeof bookId === 'string'
+      ? db.select({ id: schema.books.id }).from(schema.books).where(eq(schema.books.id, bookId)).get()
+      : undefined;
+    if (!book) throw new AppError(400, 'Invalid selected book');
 
     const candidates = db.select().from(schema.meetCandidates)
       .where(eq(schema.meetCandidates.meetId, req.params.id as string)).all();
@@ -913,7 +957,11 @@ meetRoutes.get('/:id/votes/status', (req: Request, res: Response, next: NextFunc
   try {
     const allUsers = db.select({ id: schema.users.id, username: schema.users.username })
       .from(schema.users)
-      .where(eq(schema.users.isTemporary, false))
+      .where(and(
+        eq(schema.users.isTemporary, false),
+        // Removed members are only listed where they voted
+        sql`(${schema.users.disabledAt} IS NULL OR ${schema.users.id} IN (SELECT user_id FROM meet_candidate_votes WHERE meet_id = ${req.params.id as string}))`,
+      ))
       .all();
 
     const usersWhoVoted = db
@@ -943,6 +991,9 @@ meetRoutes.post('/:id/votes/reveal', (req: Request, res: Response, next: NextFun
       throw new AppError(403, 'Only the host or an admin can reveal scores');
     }
     if (meet.phase !== 'voting') throw new AppError(400, 'Scores can only be revealed during the voting phase');
+    const hasCandidates = db.select({ id: schema.meetCandidates.id }).from(schema.meetCandidates)
+      .where(eq(schema.meetCandidates.meetId, meet.id)).get();
+    if (!hasCandidates) throw new AppError(400, 'There are no candidates to reveal scores for');
 
     const now = new Date().toISOString();
     db.update(schema.meets)
@@ -1121,6 +1172,9 @@ meetRoutes.post('/:id/date-options/select', (req: Request, res: Response, next: 
     if (!meet) throw new AppError(404, 'Meet not found');
     if (!isHostOrAdmin(meet, req.user!.id, req.user!.isAdmin)) {
       throw new AppError(403, 'Only the host or an admin can select a date');
+    }
+    if (meet.phase === 'completed' || meet.phase === 'cancelled') {
+      throw new AppError(400, `The date of a ${meet.phase} meet cannot be changed`);
     }
 
     const { dateOptionId } = req.body;

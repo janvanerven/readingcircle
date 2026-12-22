@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import { db, schema, sqlite } from '../db';
 import { eq, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
-import { generateRefreshToken, verifyRefreshToken, generateMagicLinkToken } from '../utils/tokens';
+import { generateMagicLinkToken } from '../utils/tokens';
+import { createSession, rotateSession, revokeUserSessions } from './sessions';
 import { AppError } from '../middleware/error';
 import { AuthUser } from '../middleware/auth';
 import { JWT_SECRET, JWT_ALGORITHM } from '../config';
@@ -75,7 +76,7 @@ export async function login(username: string, password: string) {
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) {
+  if (!valid || user.disabledAt) {
     throw new AppError(401, 'Invalid username or password');
   }
 
@@ -88,40 +89,33 @@ export async function login(username: string, password: string) {
   };
 
   const accessToken = signAccessToken(authUser, user.tokenVersion);
-  const refreshToken = generateRefreshToken(user.id, user.tokenVersion);
+  const refreshToken = createSession(user.id);
 
   return { accessToken, refreshToken, user: authUser };
 }
 
 export async function refreshAccessToken(refreshToken: string) {
-  try {
-    const { id, tokenVersion } = verifyRefreshToken(refreshToken);
-    const user = db.select().from(schema.users).where(eq(schema.users.id, id)).get();
-    if (!user) {
-      throw new AppError(401, 'User not found');
-    }
-
-    // A2: Verify tokenVersion matches — reject if user has revoked tokens
-    if (user.tokenVersion !== tokenVersion) {
-      throw new AppError(401, 'Token has been revoked');
-    }
-
-    const authUser = {
-      id: user.id,
-      username: user.username,
-      isAdmin: user.isAdmin,
-      isTemporary: user.isTemporary,
-      locale: user.locale,
-    };
-
-    const accessToken = signAccessToken(authUser, user.tokenVersion);
-    const newRefreshToken = generateRefreshToken(user.id, user.tokenVersion);
-
-    return { accessToken, refreshToken: newRefreshToken, user: authUser };
-  } catch (err) {
-    if (err instanceof AppError) throw err;
+  const rotated = rotateSession(refreshToken);
+  if (!rotated) {
     throw new AppError(401, 'Invalid refresh token');
   }
+
+  const user = db.select().from(schema.users).where(eq(schema.users.id, rotated.userId)).get();
+  if (!user || user.disabledAt) {
+    throw new AppError(401, 'User not found');
+  }
+
+  const authUser = {
+    id: user.id,
+    username: user.username,
+    isAdmin: user.isAdmin,
+    isTemporary: user.isTemporary,
+    locale: user.locale,
+  };
+
+  const accessToken = signAccessToken(authUser, user.tokenVersion);
+
+  return { accessToken, refreshToken: rotated.refreshToken, user: authUser };
 }
 
 export async function setupAccount(userId: string, username: string, password: string, email: string) {
@@ -165,6 +159,7 @@ export async function setupAccount(userId: string, username: string, password: s
     })
     .where(eq(schema.users.id, userId))
     .run();
+  revokeUserSessions(userId);
 
   const user = db.select().from(schema.users).where(eq(schema.users.id, userId)).get();
   if (!user) throw new AppError(500, 'User not found after update');
@@ -178,7 +173,7 @@ export async function setupAccount(userId: string, username: string, password: s
   };
 
   const accessToken = signAccessToken(authUser, user.tokenVersion);
-  const refreshToken = generateRefreshToken(user.id, user.tokenVersion);
+  const refreshToken = createSession(user.id);
 
   return { accessToken, refreshToken, user: authUser };
 }
@@ -300,7 +295,7 @@ export async function registerWithInvitation(token: string, username: string, pa
   };
 
   const accessToken = signAccessToken(authUser, 0);
-  const refreshToken = generateRefreshToken(userId, 0);
+  const refreshToken = createSession(userId);
 
   return { accessToken, refreshToken, user: authUser };
 }

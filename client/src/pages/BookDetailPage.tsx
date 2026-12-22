@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { api, ApiError } from '@/lib/api';
 import { BookOpen, ArrowLeft, MessageSquare, Calendar, Pencil, Trash2, X, CheckCircle } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
+import { BookLookupField } from '@/components/import/BookLookupField';
 import { formatDate } from '@/lib/utils';
 import { phaseDotColors, phaseTextColors } from '@/lib/phase-styles';
 import type { BookDetailResponse } from '@readingcircle/shared';
@@ -176,19 +177,24 @@ export function BookDetailPage() {
               <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{editError}</div>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <BookLookupField
+                id="edit-book-title"
+                title={editForm.title}
+                author={editForm.author}
+                onTitleChange={title => setEditForm({ ...editForm, title })}
+                onPick={result => setEditForm(form => ({
+                  ...form,
+                  title: result.title,
+                  author: form.author || result.author,
+                  year: form.year || result.year || '',
+                  originalLanguage: form.originalLanguage || result.originalLanguage || '',
+                }))}
+                inputClass="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
+              />
               <div>
-                <label className="block text-sm font-medium text-brown mb-1">{t('books.titleLabel')} *</label>
+                <label htmlFor="edit-book-author" className="block text-sm font-medium text-brown mb-1">{t('books.authorLabel')} *</label>
                 <input
-                  type="text"
-                  value={editForm.title}
-                  onChange={e => setEditForm({ ...editForm, title: e.target.value })}
-                  required
-                  className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-brown mb-1">{t('books.authorLabel')} *</label>
-                <input
+                  id="edit-book-author"
                   type="text"
                   value={editForm.author}
                   onChange={e => setEditForm({ ...editForm, author: e.target.value })}
@@ -199,8 +205,9 @@ export function BookDetailPage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <label className="block text-sm font-medium text-brown mb-1">{t('books.yearLabel')}</label>
+                <label htmlFor="edit-book-year" className="block text-sm font-medium text-brown mb-1">{t('books.yearLabel')}</label>
                 <input
+                  id="edit-book-year"
                   type="text"
                   value={editForm.year}
                   onChange={e => setEditForm({ ...editForm, year: e.target.value })}
@@ -210,8 +217,9 @@ export function BookDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-brown mb-1">{t('books.countryLabel')}</label>
+                <label htmlFor="edit-book-country" className="block text-sm font-medium text-brown mb-1">{t('books.countryLabel')}</label>
                 <input
+                  id="edit-book-country"
                   type="text"
                   value={editForm.country}
                   onChange={e => setEditForm({ ...editForm, country: e.target.value })}
@@ -220,8 +228,9 @@ export function BookDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-brown mb-1">{t('books.originalLanguageLabel')}</label>
+                <label htmlFor="edit-book-language" className="block text-sm font-medium text-brown mb-1">{t('books.originalLanguageLabel')}</label>
                 <input
+                  id="edit-book-language"
                   type="text"
                   value={editForm.originalLanguage}
                   onChange={e => setEditForm({ ...editForm, originalLanguage: e.target.value })}
@@ -230,8 +239,9 @@ export function BookDetailPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-brown mb-1">{t('books.typeLabel')}</label>
+                <label htmlFor="edit-book-type" className="block text-sm font-medium text-brown mb-1">{t('books.typeLabel')}</label>
                 <select
+                  id="edit-book-type"
                   value={editForm.type}
                   onChange={e => setEditForm({ ...editForm, type: e.target.value })}
                   className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
@@ -242,8 +252,9 @@ export function BookDetailPage() {
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('books.introductionLabel')}</label>
+              <label htmlFor="edit-book-introduction" className="block text-sm font-medium text-brown mb-1">{t('books.introductionLabel')}</label>
               <textarea
+                id="edit-book-introduction"
                 value={editForm.introduction}
                 onChange={e => setEditForm({ ...editForm, introduction: e.target.value })}
                 rows={4}

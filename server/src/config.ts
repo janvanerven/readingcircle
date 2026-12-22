@@ -44,3 +44,8 @@ function parseTrustProxy(raw: string | undefined): boolean | number | string {
 }
 
 export const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
+
+// Public URL of the app, without trailing slash. Its scheme decides whether HTTPS-only protections are on.
+export const APP_URL = (process.env.APP_URL?.trim() || (isDevelopment ? 'http://localhost:5173' : 'http://localhost:3000')).replace(/\/+$/, '');
+
+export const APP_USES_HTTPS = /^https:\/\//i.test(APP_URL);

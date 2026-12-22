@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
+import { ImportJobCard } from '@/components/import/ImportJobCard';
 import { api } from '@/lib/api';
 import { parseCsv } from '@/lib/csv';
 import { Shield, ShieldOff, Download, Upload, X, AlertCircle, CheckCircle, Trash2, UserPlus, Mail, Users, Image } from 'lucide-react';
@@ -99,7 +100,7 @@ export function AdminPage() {
     async function load() {
       try {
         const [membersData, invData] = await Promise.all([
-          api<UserResponse[]>('/users'),
+          api<UserResponse[]>('/users?includeDisabled=true'),
           api<InvitationResponse[]>('/invitations'),
         ]);
         if (!cancelled) {
@@ -119,7 +120,7 @@ export function AdminPage() {
   async function loadMembers() {
     try {
       const [membersData, invData] = await Promise.all([
-        api<UserResponse[]>('/users'),
+        api<UserResponse[]>('/users?includeDisabled=true'),
         api<InvitationResponse[]>('/invitations'),
       ]);
       setMembers(membersData);
@@ -442,6 +443,8 @@ export function AdminPage() {
         )}
       </div>
 
+      <ImportJobCard />
+
       {/* Import Historical Meets Section */}
       <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
         <h2 className="font-serif font-semibold text-brown text-lg">{t('admin.meetsImport')}</h2>
@@ -668,7 +671,7 @@ export function AdminPage() {
           <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{t('common.loadError')}</div>
         ) : (
           <div className="divide-y divide-warm-gray-light">
-            {members.map(m => (
+            {members.filter(m => !m.disabled).map(m => (
               <div key={m.id} className="flex items-center justify-between py-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-full bg-burgundy/10 flex items-center justify-center">
@@ -704,6 +707,23 @@ export function AdminPage() {
                 )}
               </div>
             ))}
+          </div>
+        )}
+
+        {members.some(m => m.disabled) && (
+          <div className="pt-4 border-t border-warm-gray">
+            <h3 className="text-sm font-medium text-brown-light">{t('admin.removedMembers')}</h3>
+            <p className="text-xs text-brown-lighter mt-1">{t('admin.removedMembersDesc')}</p>
+            <div className="divide-y divide-warm-gray-light opacity-60">
+              {members.filter(m => m.disabled).map(m => (
+                <div key={m.id} className="flex items-center gap-3 py-3">
+                  <div className="w-9 h-9 rounded-full bg-warm-gray-light flex items-center justify-center">
+                    <Users className="w-4 h-4 text-brown-lighter" />
+                  </div>
+                  <span className="text-sm text-brown-light">{m.username}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
