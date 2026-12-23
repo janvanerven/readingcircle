@@ -64,7 +64,7 @@ export function DashboardPage() {
         <PageTitle>
           {t(`dashboard.greeting.${scene.dayPart}`, { username: user?.username })}
         </PageTitle>
-        <p className="text-muted mt-1">{t(`dashboard.place.${scene.place}.${scene.season}`)}</p>
+        <p className="text-muted mt-1">{t('dashboard.subtitle')}</p>
       </HostScene>
 
       {/* Stats */}
