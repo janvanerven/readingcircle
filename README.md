@@ -9,7 +9,8 @@ A self-hosted book club web application for managing book selections, meetings, 
 - **Blind Voting** — Distribute points across candidate books, with reveal and tie-break
 - **Availability Polling** — Members vote on proposed dates
 - **Top 5 Rankings** — After each meet, members rank their favourite books read so far. The group ranking counts every member once, with the list they handed in last
-- **Invite-Only Access** — Admin invites members via email with magic link registration
+- **Invite-Only Access** — Admin invites members via email with magic link registration, and can send an open invitation again or withdraw it
+- **Comments** — Members comment on books, and can edit or delete what they wrote
 - **User Management** — Admin can promote/demote admins and manage members
 
 ## Tech Stack
@@ -241,7 +242,7 @@ npm run typecheck  # includes the test files
 npm test           # Vitest; in-memory database, no network access needed
 ```
 
-Tests live in `shared/test/` and `server/test/`.
+Tests live in `shared/test/`, `server/test/` and `client/test/`. The client tests run in jsdom against a stubbed `fetch`.
 
 ## CI/CD
 

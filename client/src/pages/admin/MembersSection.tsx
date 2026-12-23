@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, Mail, Shield, ShieldOff, Trash2, UserPlus, Users } from 'lucide-react';
+import { KeyRound, Shield, ShieldOff, Trash2, UserPlus, Users } from 'lucide-react';
 import type { InvitationResponse, UserResponse } from '@readingcircle/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDate } from '@/lib/utils';
 import { CopyLinkBox } from './CopyLinkBox';
+import { InvitationRow } from './InvitationRow';
 
 /** A link the admin has to pass on by hand, and the words that go with it. */
 interface SharedLink {
@@ -30,6 +30,8 @@ export function MembersSection() {
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [link, setLink] = useState<SharedLink | null>(null);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const fetchAll = useCallback(() => Promise.all([
     api<UserResponse[]>('/users?includeDisabled=true'),
@@ -62,10 +64,14 @@ export function MembersSection() {
   /** Runs a change to one member and shows why if the server refuses. */
   const act = async (change: () => Promise<void>) => {
     setActionError('');
+    setNotice('');
+    setBusy(true);
     try {
       await change();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Failed');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -96,19 +102,13 @@ export function MembersSection() {
     setInviteError('');
     setInviting(true);
     setLink(null);
+    setNotice('');
     try {
       const data = await api<{ inviteUrl?: string; emailFailed?: boolean } | undefined>('/invitations', {
         method: 'POST',
         body: JSON.stringify({ email: inviteEmail }),
       });
-      if (data?.inviteUrl) {
-        setLink({
-          url: data.inviteUrl,
-          note: data.emailFailed ? t('admin.inviteEmailFailedNote') : t('admin.inviteLinkNote'),
-          label: t('admin.inviteLink'),
-          alert: data.emailFailed,
-        });
-      }
+      showInviteLink(data);
       setInviteEmail('');
       setShowInvite(false);
       reload();
@@ -117,6 +117,34 @@ export function MembersSection() {
     } finally {
       setInviting(false);
     }
+  };
+
+  /** What the server hands back when it could not mail an invitation itself. */
+  const showInviteLink = (data: { inviteUrl?: string; emailFailed?: boolean } | undefined) => {
+    if (!data?.inviteUrl) return false;
+    setLink({
+      url: data.inviteUrl,
+      note: data.emailFailed ? t('admin.inviteEmailFailedNote') : t('admin.inviteLinkNote'),
+      label: t('admin.inviteLink'),
+      alert: data.emailFailed,
+    });
+    return true;
+  };
+
+  const resendInvitation = (invitation: InvitationResponse) => act(async () => {
+    setLink(null);
+    const data = await api<{ inviteUrl?: string; emailFailed?: boolean }>(`/invitations/${invitation.id}/resend`, { method: 'POST' });
+    if (!showInviteLink(data)) setNotice(t('admin.invitationResent', { email: invitation.email }));
+    await reload();
+  });
+
+  const withdrawInvitation = (invitation: InvitationResponse) => {
+    if (!confirm(t('admin.confirmWithdrawInvitation', { email: invitation.email }))) return;
+    return act(async () => {
+      setLink(null);
+      await api(`/invitations/${invitation.id}`, { method: 'DELETE' });
+      await reload();
+    });
   };
 
   const active = members.filter(m => !m.disabled);
@@ -153,6 +181,7 @@ export function MembersSection() {
         )}
 
         {link && <CopyLinkBox url={link.url} note={link.note} label={link.label} alert={link.alert} />}
+        {notice && <div role="status" className="bg-sage/10 text-sage-dark px-4 py-3 rounded-lg text-sm border border-sage/30">{notice}</div>}
 
         {actionError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mb-3">{actionError}</div>}
 
@@ -229,20 +258,7 @@ export function MembersSection() {
           <h2 className="font-serif font-semibold text-brown text-lg">{t('admin.sentInvitations')}</h2>
           <div className="divide-y divide-warm-gray-light">
             {invitations.map(inv => (
-              <div key={inv.id} className="flex items-center justify-between py-3">
-                <div className="flex items-center gap-3">
-                  <Mail className="w-4 h-4 text-brown-lighter" />
-                  <div>
-                    <span className="text-sm font-medium text-brown">{inv.email}</span>
-                    <p className="text-xs text-brown-lighter">
-                      {t('admin.invitedByOn', { name: inv.invitedByUsername, date: formatDate(inv.createdAt) })}
-                    </p>
-                  </div>
-                </div>
-                <span className={`text-xs px-2.5 py-1 rounded-full ${inv.used ? 'bg-sage/20 text-sage-dark' : 'bg-warm-gray text-brown-light'}`}>
-                  {inv.used ? t('admin.accepted') : new Date(inv.expiresAt) < new Date() ? t('admin.expired') : t('admin.pending')}
-                </span>
-              </div>
+              <InvitationRow key={inv.id} invitation={inv} busy={busy} onResend={resendInvitation} onWithdraw={withdrawInvitation} />
             ))}
           </div>
         </div>
