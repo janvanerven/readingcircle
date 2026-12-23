@@ -15,6 +15,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
   { id: 'meets', to: '/meets', steps: 3 },
   { id: 'meet', steps: 5 },
   { id: 'members', to: '/members', steps: 2 },
+  { id: 'stats', to: '/stats', steps: 2 },
   { id: 'settings', to: '/settings', steps: 3 },
   { id: 'admin', to: '/admin', steps: 4, adminOnly: true },
 ];
@@ -27,6 +28,7 @@ export function helpSectionFor(pathname: string): string | undefined {
     case 'books': return second ? 'book' : 'books';
     case 'meets': return second ? 'meet' : 'meets';
     case 'members': return 'members';
+    case 'stats': return 'stats';
     case 'settings': return 'settings';
     case 'admin': return 'admin';
     default: return undefined;

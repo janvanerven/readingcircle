@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { BookOpen, Calendar, Users, ArrowRight, Trophy } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
 import { meetLabel } from '@/lib/utils';
+import { sceneOf } from '@/lib/season';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, BookResponse, AggregatedRankingResponse, LatestTop5Response, MeetPhase } from '@readingcircle/shared';
 import { Alert, Card, EmptyState, HostScene, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink } from '@/components/ui';
@@ -18,6 +19,8 @@ export function DashboardPage() {
   const [latestTop5, setLatestTop5] = useState<LatestTop5Response | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  // Where Agnes is today and how to greet: chosen when the page opens and kept while it is open
+  const [scene] = useState(() => sceneOf(new Date()));
 
   useEffect(() => {
     let cancelled = false;
@@ -57,11 +60,11 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <HostScene>
+      <HostScene place={scene.place} season={scene.season}>
         <PageTitle>
-          {t('dashboard.welcomeBack', { username: user?.username })}
+          {t(`dashboard.greeting.${scene.dayPart}`, { username: user?.username })}
         </PageTitle>
-        <p className="text-muted mt-1">{t('dashboard.subtitle')}</p>
+        <p className="text-muted mt-1">{t(`dashboard.place.${scene.place}.${scene.season}`)}</p>
       </HostScene>
 
       {/* Stats */}

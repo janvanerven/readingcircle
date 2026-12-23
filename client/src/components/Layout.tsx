@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { BookOpen, Users, Calendar, CircleHelp, Home, LogOut, Menu, X, Shield, Settings } from 'lucide-react';
+import { BookOpen, Users, Calendar, CircleHelp, Home, LogOut, Menu, X, Shield, Settings, ChartColumn } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,7 @@ export function Layout() {
     { to: '/books', icon: BookOpen, label: t('nav.readingList') },
     { to: '/meets', icon: Calendar, label: t('nav.meets') },
     { to: '/members', icon: Users, label: t('nav.members') },
+    { to: '/stats', icon: ChartColumn, label: t('nav.stats') },
   ];
 
   const navItems = user?.isAdmin

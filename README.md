@@ -12,6 +12,7 @@ A self-hosted book club web application for managing book selections, meetings, 
 - **Invite-Only Access** — Admin invites members via email with magic link registration, and can send an open invitation again or withdraw it
 - **Comments** — Members comment on books, and can edit or delete what they wrote
 - **User Management** — Admin can promote/demote admins and manage members
+- **Stats** — Meets per year, who hosted, books read per member, and where the books read come from
 - **Help** — A short tutorial for every page; the help button opens it at the page you are on
 - **Light and Dark Theme** — Follows the device or a choice made in Settings, with compact or roomy controls; fonts are served by the app itself
 

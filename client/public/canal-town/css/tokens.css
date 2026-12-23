@@ -292,3 +292,27 @@
   --ct-line: color-mix(in srgb,var(--ct-text) 17%,var(--ct-canvas));
   --ct-error: #FFAAA5;
 }
+.ct[data-app="office-suite"] {
+  --ct-canvas: #FDFDFB;
+  --ct-surface: #FFFFFF;
+  --ct-text: #21262B;
+  --ct-primary: #9C2A78;
+  --ct-on-primary: #FFFFFF;
+  --ct-accent: #B9691E;
+  --ct-muted: #58616B;
+  --ct-edge: #83878B;
+  --ct-line: #DEDFDF;
+  --ct-error: #AE2C31;
+}
+.ct[data-app="office-suite"][data-mode="dark"] {
+  --ct-canvas: #20111B;
+  --ct-surface: #361E2E;
+  --ct-text: #FFF2FA;
+  --ct-primary: #F7A1D8;
+  --ct-on-primary: #20111B;
+  --ct-accent: #F2BE8A;
+  --ct-muted: color-mix(in srgb,var(--ct-text) 74%,var(--ct-canvas));
+  --ct-edge: color-mix(in srgb,var(--ct-text) 57%,var(--ct-canvas));
+  --ct-line: color-mix(in srgb,var(--ct-text) 17%,var(--ct-canvas));
+  --ct-error: #FFAAA5;
+}
