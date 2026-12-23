@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { BookOpen } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EmptyState } from '../src/components/ui';
+import { EmptyState, HostScene, SignInScene } from '../src/components/ui';
 import { seasonOf } from '../src/lib/season';
 
 describe('the season', () => {
@@ -31,5 +31,32 @@ describe('an empty list', () => {
     const { container } = render(<EmptyState icon={BookOpen}>No books match</EmptyState>);
     expect(container.querySelector('.ct-scene')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+describe('the hosts', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('Agnes stands on the terrace of the season next to the welcome', () => {
+    vi.useFakeTimers({ now: new Date(2026, 9, 3) });
+    const { container } = render(<HostScene><h1>Welcome back, Mila</h1></HostScene>);
+    const scene = container.querySelector('.ct-scene')!;
+    expect(scene.getAttribute('data-location')).toBe('terrace');
+    expect(scene.getAttribute('data-season')).toBe('autumn');
+    expect(scene.textContent).toBe('Welcome back, Mila');
+    expect(scene.querySelector('.ct-scene__art')!.getAttribute('aria-hidden')).toBe('true');
+    expect(scene.querySelector('img')!.getAttribute('src')).toContain('agnes');
+  });
+
+  it('Hugo stands on the quay of the season at the door', () => {
+    vi.useFakeTimers({ now: new Date(2026, 3, 20) });
+    const { container } = render(<SignInScene corner={<button>Nederlands</button>}><form /></SignInScene>);
+    const scene = container.querySelector('.ct-scene')!;
+    expect(scene.getAttribute('data-location')).toBe('quay');
+    expect(scene.getAttribute('data-season')).toBe('spring');
+    expect(scene.querySelector('.ct-scene__art')!.getAttribute('aria-hidden')).toBe('true');
+    expect(scene.querySelector('img')!.getAttribute('src')).toContain('hugo');
+    expect(scene.querySelector('form')).not.toBeNull();
+    expect(scene.textContent).toBe('Nederlands');
   });
 });

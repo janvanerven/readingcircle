@@ -7,7 +7,7 @@ import { BookCover } from '@/components/BookCover';
 import { meetLabel } from '@/lib/utils';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, BookResponse, AggregatedRankingResponse, LatestTop5Response, MeetPhase } from '@readingcircle/shared';
-import { Alert, Card, EmptyState, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink } from '@/components/ui';
+import { Alert, Card, EmptyState, HostScene, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink } from '@/components/ui';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -57,12 +57,12 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div>
+      <HostScene>
         <PageTitle>
           {t('dashboard.welcomeBack', { username: user?.username })}
         </PageTitle>
         <p className="text-muted mt-1">{t('dashboard.subtitle')}</p>
-      </div>
+      </HostScene>
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -100,7 +100,7 @@ export function DashboardPage() {
           </TextLink>
         </div>
         {activeMeets.length === 0 ? (
-          <EmptyState icon={Calendar} scene="quay">
+          <EmptyState icon={Calendar}>
             <p>{t('dashboard.noActiveMeets')}</p>
             <TextLink to="/meets" className="text-sm mt-2 inline-block">
               {t('dashboard.createOne')}

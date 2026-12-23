@@ -32,3 +32,24 @@ export function SignInScene({ corner, className, children }: SignInSceneProps) {
     </div>
   );
 }
+
+/**
+ * The top of the home page: Agnes, the host of Reading Circle, stands on the café terrace with
+ * her book, in the season of the day, beside the words of welcome. The picture is her pose from
+ * the design system with the paper cut away, and it is decoration only.
+ *
+ * Placed by the rc-host rules in index.css.
+ */
+export function HostScene({ className, children }: { className?: string; children: ReactNode }) {
+  // Chosen when the page opens and kept, so it cannot change under the reader at midnight
+  const [season] = useState(() => seasonOf(new Date()));
+
+  return (
+    <section className={cn('ct-scene rc-host rounded-card border border-line', className)} data-location="terrace" data-season={season}>
+      <div className="rc-host__words">{children}</div>
+      <div className="ct-scene__art rc-host__art" aria-hidden="true">
+        <img src="/canal-town/characters/art/agnes-reading.webp" alt="" width={278} height={734} />
+      </div>
+    </section>
+  );
+}

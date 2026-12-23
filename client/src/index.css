@@ -230,3 +230,54 @@
     padding-top: 0;
   }
 }
+
+/*
+ * The top of the home page (HostScene): the café terrace from scenes.css with Agnes on it, next
+ * to the words of welcome. As with the sign-in page, these rules only place the scene, and
+ * .rc-host__art must not become a stacking context.
+ *
+ * On a phone the words stand above the scene. From 768px the scene fills the right of a band of
+ * fixed height, with the words in its top left corner.
+ */
+.ct-scene.rc-host {
+  text-align: left;
+}
+.rc-host__words {
+  position: relative;
+  z-index: 1;
+  padding: 1rem 1rem 0;
+}
+.rc-host .rc-host__art {
+  width: max(100%, 26rem);
+  margin: -2.5rem 0 0 min(0px, 100% - 26rem);   /* the empty sky tucks under the words; a wide scene keeps its right side */
+}
+.rc-host .rc-host__art img {
+  width: auto;
+  height: 74%;
+  left: 55%;
+  translate: -50%;
+}
+@media (min-width: 768px) {
+  .ct-scene.rc-host {
+    height: 16rem;
+  }
+  .rc-host__words {
+    max-width: 50%;
+    padding: 1.5rem 1.5rem 0;
+  }
+  .rc-host .rc-host__art {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: min(100%, 42rem);
+    margin: 0;
+  }
+  .rc-host .rc-host__art::before {
+    /* fades out towards the words instead of ending in a straight edge */
+    mask-image: linear-gradient(to right, transparent, #000 22%);
+  }
+  .rc-host .rc-host__art img {
+    height: 68%;
+    left: 57%;
+  }
+}
