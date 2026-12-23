@@ -65,6 +65,7 @@
   --color-muted: var(--ct-muted);
   --color-primary: var(--ct-primary);
   --color-primary-hover: var(--rc-primary-hover);
+  --color-series-rest: var(--ct-series-rest);
   --color-on-primary: var(--ct-on-primary);
   --color-accent: var(--ct-accent);
   --color-edge: var(--ct-edge);
