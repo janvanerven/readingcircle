@@ -1,10 +1,11 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { BookOpen, Users, Calendar, Home, LogOut, Menu, X, Shield, Settings } from 'lucide-react';
+import { BookOpen, Users, Calendar, CircleHelp, Home, LogOut, Menu, X, Shield, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { AppIcon, IconButton } from '@/components/ui';
+import { helpSectionFor } from '@/lib/help';
 
 /** A row in the menu that opens on small screens */
 const mobileItem = 'flex items-center gap-3 w-full min-h-11 px-3 rounded-control text-sm font-bold cursor-pointer transition-colors';
@@ -24,6 +25,9 @@ export function Layout() {
     ? [...baseNavItems, { to: '/admin', icon: Shield, label: t('nav.admin') }]
     : baseNavItems;
   const navigate = useNavigate();
+  // Help opens at the tutorial for the page the reader is on
+  const helpSection = helpSectionFor(useLocation().pathname);
+  const helpLink = helpSection ? `/help#${helpSection}` : '/help';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -69,6 +73,17 @@ export function Layout() {
                   <span title={t('common.admin')}><Shield className="size-3.5 text-primary" /></span>
                 )}
               </span>
+              <NavLink
+                to={helpLink}
+                className={({ isActive }) => cn(
+                  'inline-flex items-center justify-center size-control rounded-control transition-colors hover:text-primary hover:bg-tint',
+                  isActive ? 'text-primary' : 'text-muted'
+                )}
+                title={t('nav.help')}
+                aria-label={t('nav.help')}
+              >
+                <CircleHelp />
+              </NavLink>
               <NavLink
                 to="/settings"
                 className={({ isActive }) => cn(
@@ -125,6 +140,14 @@ export function Layout() {
                     <span title={t('common.admin')}><Shield className="size-3.5 text-primary" /></span>
                   )}
                 </div>
+                <NavLink
+                  to={helpLink}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) => cn(mobileItem, isActive ? 'bg-tint text-primary' : 'text-ink hover:bg-tint')}
+                >
+                  <CircleHelp />
+                  {t('nav.help')}
+                </NavLink>
                 <NavLink
                   to="/settings"
                   onClick={() => setMobileMenuOpen(false)}

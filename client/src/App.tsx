@@ -18,6 +18,7 @@ import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { Loading } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { HelpPage } from '@/pages/HelpPage';
 
 /** Where to go once logged in: the page that sent the visitor to /login (e.g. a link in an email), or home. */
 function AfterLogin() {
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/members/:id" element={<MemberProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/help" element={<HelpPage />} />
         {/* Inside the layout: a visitor who is not logged in is first sent to the login page */}
         <Route path="*" element={<NotFoundPage />} />
       </Route>
