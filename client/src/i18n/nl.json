@@ -415,5 +415,9 @@
   "bookLookup.noResults": "Geen resultaten gevonden.",
   "bookLookup.unavailable": "Opzoeken is nu niet beschikbaar. Je kunt de gegevens zelf invullen.",
   "bookLookup.rateLimited": "Te vaak opgezocht. Wacht even en probeer het opnieuw.",
-  "bookLookup.helper": "Een resultaat kiezen vervangt de titel. Auteur, jaar en oorspronkelijke taal worden alleen ingevuld als ze leeg zijn."
+  "bookLookup.helper": "Een resultaat kiezen vervangt de titel. Auteur, jaar en oorspronkelijke taal worden alleen ingevuld als ze leeg zijn.",
+
+  "notFound.title": "Pagina niet gevonden",
+  "notFound.text": "Op dit adres staat niets. De link is misschien oud, of verkeerd getypt.",
+  "notFound.home": "Terug naar home"
 }

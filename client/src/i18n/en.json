@@ -415,5 +415,9 @@
   "bookLookup.noResults": "No results found.",
   "bookLookup.unavailable": "Lookup is unavailable right now. You can fill in the details yourself.",
   "bookLookup.rateLimited": "Too many lookups. Please wait a moment and try again.",
-  "bookLookup.helper": "Choosing a result replaces the title. Author, year and original language are only filled in if empty."
+  "bookLookup.helper": "Choosing a result replaces the title. Author, year and original language are only filled in if empty.",
+
+  "notFound.title": "Page not found",
+  "notFound.text": "There is nothing at this address. The link may be old, or mistyped.",
+  "notFound.home": "Back to home"
 }

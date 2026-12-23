@@ -18,11 +18,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**/*.ts', '*.{js,mjs}', 'client/vite.config.ts'],
+    files: ['server/**/*.ts', '*.{js,mjs}', 'client/vite.config.ts', 'client/vitest.config.ts'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['client/src/**/*.{ts,tsx}'],
+    files: ['client/{src,test}/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
     // The two classic hook rules; the plugin's newer presets also enforce React Compiler constraints
