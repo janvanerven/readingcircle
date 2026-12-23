@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { seasonOf } from '@/lib/season';
+import { seasonOf, type Place } from '@/lib/season';
 import { Card } from './Card';
 
 interface EmptyStateProps {
@@ -12,7 +12,7 @@ interface EmptyStateProps {
    * A place in town to show behind the words, in the season of the day, with Teun the library
    * volunteer standing in it. For lists that are really empty, not for errors or empty searches.
    */
-  scene?: 'terrace' | 'quay';
+  scene?: Place;
   className?: string;
   children: ReactNode;
 }

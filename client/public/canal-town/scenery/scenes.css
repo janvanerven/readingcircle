@@ -45,6 +45,54 @@
 .ct-scene[data-location="quay"][data-season="winter"] .ct-scene__art::before {
   background-image: url(quay-winter.webp);
 }
+.ct-scene[data-location="market"] .ct-scene__art::before {
+  background-image: url(market-spring.webp);
+}
+.ct-scene[data-location="market"][data-season="summer"] .ct-scene__art::before {
+  background-image: url(market-summer.webp);
+}
+.ct-scene[data-location="market"][data-season="autumn"] .ct-scene__art::before {
+  background-image: url(market-autumn.webp);
+}
+.ct-scene[data-location="market"][data-season="winter"] .ct-scene__art::before {
+  background-image: url(market-winter.webp);
+}
+.ct-scene[data-location="park"] .ct-scene__art::before {
+  background-image: url(park-spring.webp);
+}
+.ct-scene[data-location="park"][data-season="summer"] .ct-scene__art::before {
+  background-image: url(park-summer.webp);
+}
+.ct-scene[data-location="park"][data-season="autumn"] .ct-scene__art::before {
+  background-image: url(park-autumn.webp);
+}
+.ct-scene[data-location="park"][data-season="winter"] .ct-scene__art::before {
+  background-image: url(park-winter.webp);
+}
+.ct-scene[data-location="polder"] .ct-scene__art::before {
+  background-image: url(polder-spring.webp);
+}
+.ct-scene[data-location="polder"][data-season="summer"] .ct-scene__art::before {
+  background-image: url(polder-summer.webp);
+}
+.ct-scene[data-location="polder"][data-season="autumn"] .ct-scene__art::before {
+  background-image: url(polder-autumn.webp);
+}
+.ct-scene[data-location="polder"][data-season="winter"] .ct-scene__art::before {
+  background-image: url(polder-winter.webp);
+}
+.ct-scene[data-location="library"] .ct-scene__art::before {
+  background-image: url(library-spring.webp);
+}
+.ct-scene[data-location="library"][data-season="summer"] .ct-scene__art::before {
+  background-image: url(library-summer.webp);
+}
+.ct-scene[data-location="library"][data-season="autumn"] .ct-scene__art::before {
+  background-image: url(library-autumn.webp);
+}
+.ct-scene[data-location="library"][data-season="winter"] .ct-scene__art::before {
+  background-image: url(library-winter.webp);
+}
 /* Two friends side by side: scenery/coffee.png */
 .ct-scene__art img {
   position: absolute;

@@ -5,9 +5,10 @@ import { useAuth } from '@/lib/auth';
 import { BookOpen, Calendar, Users, ArrowRight, Trophy } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
 import { meetLabel } from '@/lib/utils';
+import { sceneOf } from '@/lib/season';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, BookResponse, AggregatedRankingResponse, LatestTop5Response, MeetPhase } from '@readingcircle/shared';
-import { Alert, Card, EmptyState, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink } from '@/components/ui';
+import { Alert, Card, EmptyState, HostScene, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink } from '@/components/ui';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -18,6 +19,8 @@ export function DashboardPage() {
   const [latestTop5, setLatestTop5] = useState<LatestTop5Response | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  // Where Agnes is today and how to greet: chosen when the page opens and kept while it is open
+  const [scene] = useState(() => sceneOf(new Date()));
 
   useEffect(() => {
     let cancelled = false;
@@ -57,12 +60,12 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div>
+      <HostScene place={scene.place} season={scene.season}>
         <PageTitle>
-          {t('dashboard.welcomeBack', { username: user?.username })}
+          {t(`dashboard.greeting.${scene.dayPart}`, { username: user?.username })}
         </PageTitle>
-        <p className="text-muted mt-1">{t('dashboard.subtitle')}</p>
-      </div>
+        <p className="text-muted mt-1">{t(`dashboard.place.${scene.place}.${scene.season}`)}</p>
+      </HostScene>
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -100,7 +103,7 @@ export function DashboardPage() {
           </TextLink>
         </div>
         {activeMeets.length === 0 ? (
-          <EmptyState icon={Calendar} scene="quay">
+          <EmptyState icon={Calendar}>
             <p>{t('dashboard.noActiveMeets')}</p>
             <TextLink to="/meets" className="text-sm mt-2 inline-block">
               {t('dashboard.createOne')}

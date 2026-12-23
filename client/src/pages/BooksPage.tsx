@@ -298,7 +298,7 @@ export function BooksPage() {
 
       {/* Book list */}
       {displayedBooks.length === 0 ? (
-        <EmptyState icon={BookOpen} scene={books.length === 0 ? 'terrace' : undefined}>
+        <EmptyState icon={BookOpen} scene={books.length === 0 ? 'library' : undefined}>
           {books.length === 0 ? t('books.noBooksYet') : t('books.noMatchingBooks')}
         </EmptyState>
       ) : (

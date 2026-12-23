@@ -13,6 +13,7 @@ import { MeetDetailPage } from '@/pages/MeetDetailPage';
 import { MembersPage } from '@/pages/MembersPage';
 import { AdminPage } from '@/pages/AdminPage';
 import { MemberProfilePage } from '@/pages/MemberProfilePage';
+import { StatsPage } from '@/pages/StatsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
@@ -73,6 +74,7 @@ export default function App() {
         <Route path="/meets/:id" element={<MeetDetailPage />} />
         <Route path="/members" element={<MembersPage />} />
         <Route path="/members/:id" element={<MemberProfilePage />} />
+        <Route path="/stats" element={<StatsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/help" element={<HelpPage />} />

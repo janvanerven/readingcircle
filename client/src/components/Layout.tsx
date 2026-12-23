@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { BookOpen, Users, Calendar, CircleHelp, Home, LogOut, Menu, X, Shield, Settings } from 'lucide-react';
+import { BookOpen, Users, Calendar, CircleHelp, Home, LogOut, Menu, X, Shield, Settings, ChartColumn } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,7 @@ export function Layout() {
     { to: '/books', icon: BookOpen, label: t('nav.readingList') },
     { to: '/meets', icon: Calendar, label: t('nav.meets') },
     { to: '/members', icon: Users, label: t('nav.members') },
+    { to: '/stats', icon: ChartColumn, label: t('nav.stats') },
   ];
 
   const navItems = user?.isAdmin
@@ -47,7 +48,7 @@ export function Layout() {
             </NavLink>
 
             {/* Desktop nav */}
-            <nav className="hidden md:flex items-stretch gap-5 self-stretch mr-auto">
+            <nav className="hidden lg:flex items-stretch gap-5 self-stretch mr-auto">
               {navItems.map(item => (
                 <NavLink
                   key={item.to}
@@ -66,7 +67,7 @@ export function Layout() {
               ))}
             </nav>
 
-            <div className="hidden md:flex items-center gap-1">
+            <div className="hidden lg:flex items-center gap-1">
               <span className="text-xs text-muted inline-flex items-center gap-1 mr-2">
                 {user?.username}
                 {user?.isAdmin && (
@@ -103,7 +104,7 @@ export function Layout() {
             {/* Mobile menu button */}
             <IconButton
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden size-11 text-ink"
+              className="lg:hidden size-11 text-ink"
               label={mobileMenuOpen ? t('common.close') : t('common.menu')}
               aria-expanded={mobileMenuOpen}
             >
@@ -114,7 +115,7 @@ export function Layout() {
 
         {/* Mobile menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-line bg-canvas">
+          <div className="lg:hidden border-t border-line bg-canvas">
             <nav className="px-4 py-3 space-y-1">
               {navItems.map(item => (
                 <NavLink

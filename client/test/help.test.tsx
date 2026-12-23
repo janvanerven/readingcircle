@@ -36,8 +36,8 @@ describe('help', () => {
   });
 
   it('knows which tutorial belongs to which page', () => {
-    expect(['/', '/books', '/books/b1', '/meets', '/meets/m1', '/members', '/members/u2', '/settings', '/admin', '/help', '/nowhere'].map(helpSectionFor))
-      .toEqual(['home', 'books', 'book', 'meets', 'meet', 'members', 'members', 'settings', 'admin', undefined, undefined]);
+    expect(['/', '/books', '/books/b1', '/meets', '/meets/m1', '/members', '/members/u2', '/stats', '/settings', '/admin', '/help', '/nowhere'].map(helpSectionFor))
+      .toEqual(['home', 'books', 'book', 'meets', 'meet', 'members', 'members', 'stats', 'settings', 'admin', undefined, undefined]);
     expect(HELP_SECTIONS.map(section => section.id)).toEqual(expect.arrayContaining(['home', 'books', 'book', 'meets', 'meet', 'members', 'settings', 'admin']));
   });
 
