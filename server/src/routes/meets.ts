@@ -154,12 +154,15 @@ meetRoutes.get('/top5/latest', (_req: Request, res: Response, next: NextFunction
   }
 });
 
-// Aggregated ranking
+// Group ranking: every member counts once, with the list they handed in last
 // NOTE: Must be registered BEFORE /:id to avoid being shadowed by the parametric route
 meetRoutes.get('/top5/aggregate', (_req: Request, res: Response, next: NextFunction) => {
   try {
     const entries = db
       .select({
+        userId: schema.meetTop5.userId,
+        meetId: schema.meetTop5.meetId,
+        meetCreatedAt: schema.meets.createdAt,
         bookId: schema.meetTop5.bookId,
         bookTitle: schema.books.title,
         bookAuthor: schema.books.author,
@@ -168,14 +171,21 @@ meetRoutes.get('/top5/aggregate', (_req: Request, res: Response, next: NextFunct
       })
       .from(schema.meetTop5)
       .innerJoin(schema.meets, eq(schema.meetTop5.meetId, schema.meets.id))
-      .leftJoin(schema.books, eq(schema.meetTop5.bookId, schema.books.id))
+      .innerJoin(schema.books, eq(schema.meetTop5.bookId, schema.books.id))
       // Lists handed in for a meet that was cancelled afterwards don't count
       .where(ne(schema.meets.phase, 'cancelled'))
       .all();
 
-    const aggregation = new Map<string, { bookTitle: string; bookAuthor: string; bookCoverUrl: string | null; totalPoints: number; appearances: number }>();
+    // A member's list for an earlier meet is replaced by their list for a later one
+    const latestList = new Map<string, { meetId: string; meetCreatedAt: string }>();
+    for (const { userId, meetId, meetCreatedAt } of entries) {
+      const latest = latestList.get(userId);
+      if (!latest || meetCreatedAt > latest.meetCreatedAt) latestList.set(userId, { meetId, meetCreatedAt });
+    }
 
+    const aggregation = new Map<string, { bookTitle: string; bookAuthor: string; bookCoverUrl: string | null; totalPoints: number; appearances: number }>();
     for (const entry of entries) {
+      if (latestList.get(entry.userId)!.meetId !== entry.meetId) continue;
       const points = 6 - entry.rank;
       const existing = aggregation.get(entry.bookId);
       if (existing) {
@@ -183,8 +193,8 @@ meetRoutes.get('/top5/aggregate', (_req: Request, res: Response, next: NextFunct
         existing.appearances += 1;
       } else {
         aggregation.set(entry.bookId, {
-          bookTitle: entry.bookTitle!,
-          bookAuthor: entry.bookAuthor!,
+          bookTitle: entry.bookTitle,
+          bookAuthor: entry.bookAuthor,
           bookCoverUrl: entry.bookCoverUrl,
           totalPoints: points,
           appearances: 1,

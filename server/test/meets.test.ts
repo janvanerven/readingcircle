@@ -245,14 +245,29 @@ describe('top 5', () => {
     const cancelled = await readingMeet(books[1]!);
     expect((await top5(cancelled, books[1]!)).status).toBe(200);
 
+    // The later list replaces the earlier one of the same member
     let ranking = (await call(app, 'get', '/api/meets/top5/aggregate', member)).body as { bookId: string }[];
-    expect(ranking.map(r => r.bookId).sort()).toEqual([books[0], books[1]].sort());
+    expect(ranking.map(r => r.bookId)).toEqual([books[1]]);
 
     await cancelled.phase('cancelled');
     ranking = (await call(app, 'get', '/api/meets/top5/aggregate', member)).body;
     expect(ranking.map(r => r.bookId)).toEqual([books[0]]);
     const latest = (await call(app, 'get', '/api/meets/top5/latest', member)).body;
     expect(latest).toMatchObject({ meetId: kept.url.split('/').pop(), hostUsername: 'host' });
+  });
+
+  it('counts every member once, with their latest list', async () => {
+    const first = await readingMeet(books[0]!);
+    const second = await readingMeet(books[1]!);
+    const list = (meet: { url: string }, token: string, ids: string[]) =>
+      call(app, 'post', `${meet.url}/top5`, token).send({ entries: ids.map((bookId, i) => ({ bookId, rank: i + 1 })) });
+    expect((await list(first, member, [books[0]!, books[1]!])).status).toBe(200);
+    expect((await list(first, host, [books[0]!])).status).toBe(200);
+    expect((await list(second, member, [books[1]!, books[0]!])).status).toBe(200);
+
+    const ranking = (await call(app, 'get', '/api/meets/top5/aggregate', member)).body;
+    expect(ranking.map((r: { bookId: string; totalPoints: number; appearances: number }) =>
+      [r.bookId, r.totalPoints, r.appearances])).toEqual([[books[0], 9, 2], [books[1], 5, 1]]);
   });
 
   it('keeps a ranked book from being deleted, even when its own meet is gone', async () => {

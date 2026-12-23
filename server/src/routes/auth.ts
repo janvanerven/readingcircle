@@ -1,7 +1,10 @@
 import { Router, Request, Response, NextFunction, CookieOptions } from 'express';
 import { randomUUID } from 'crypto';
 import { rateLimit } from 'express-rate-limit';
-import { login, refreshAccessToken, setupAccount, registerWithInvitation, validateInvitation, signAccessToken } from '../services/auth';
+import {
+  createPasswordReset, login, refreshAccessToken, registerWithInvitation, setupAccount, signAccessToken, toSessionUser,
+  validateInvitation,
+} from '../services/auth';
 import { authenticate, requireSetupComplete } from '../middleware/auth';
 import { APP_USES_HTTPS } from '../config';
 import { db, schema, sqlite } from '../db';
@@ -10,7 +13,7 @@ import { hashPassword, verifyPassword, validatePassword } from '../utils/passwor
 import { generateMagicLinkToken } from '../utils/tokens';
 import { isValidUsername, isValidEmail, isNonEmptyString } from '../utils/validation';
 import { AppError } from '../middleware/error';
-import { sendPasswordResetEmail } from '../services/email';
+import { isSmtpConfigured, sendPasswordResetEmail } from '../services/email';
 import { REFRESH_SESSION_TTL_MS, createSession, revokeSession, revokeUserSessions } from '../services/sessions';
 
 export const authRoutes = Router();
@@ -173,7 +176,7 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
 
     changeName();
 
-    const authUser = { id: user.id, username: newUsername, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
+    const authUser = toSessionUser({ ...user, username: newUsername });
     revokeSession(req.cookies?.refreshToken);
     const { refreshToken, familyId } = createSession(user.id);
     const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
@@ -215,7 +218,7 @@ authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Re
       .run();
 
     // Keep the current session alive with tokens for the new version
-    const authUser = { id: user.id, username: user.username, isAdmin: user.isAdmin, isTemporary: user.isTemporary, locale: user.locale };
+    const authUser = toSessionUser(user);
     revokeUserSessions(user.id);
     const { refreshToken, familyId } = createSession(user.id);
     const accessToken = signAccessToken(authUser, tokenVersion, familyId);
@@ -250,6 +253,49 @@ authRoutes.patch('/locale', authenticate, requireSetupComplete, async (req: Requ
   }
 });
 
+// Change email address
+authRoutes.patch('/email', authenticate, requireSetupComplete, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { newEmail, currentPassword } = req.body;
+    if (!isNonEmptyString(newEmail) || !isNonEmptyString(currentPassword)) {
+      res.status(400).json({ error: 'New email address and current password are required' });
+      return;
+    }
+    const email = newEmail.toLowerCase().trim();
+    if (!isValidEmail(email)) throw new AppError(400, 'A valid email address is required');
+
+    const user = db.select().from(schema.users).where(eq(schema.users.id, req.user!.id)).get();
+    if (!user) throw new AppError(404, 'User not found');
+    if (email === user.email) throw new AppError(400, 'New email address is the same as your current one');
+
+    // 400, not 401: the client treats 401 as an expired session
+    const valid = await verifyPassword(currentPassword, user.passwordHash);
+    if (!valid) throw new AppError(400, 'Current password is incorrect');
+
+    sqlite.transaction(() => {
+      const taken = db.select({ id: schema.users.id }).from(schema.users)
+        .where(sql`lower(${schema.users.email}) = ${email}`).get();
+      if (taken && taken.id !== user.id) throw new AppError(400, 'Email already in use');
+
+      db.update(schema.users)
+        .set({ email, updatedAt: new Date().toISOString() })
+        .where(eq(schema.users.id, user.id))
+        .run();
+      // A reset link mailed to the old address must not open the account any more
+      db.delete(schema.passwordResetTokens).where(eq(schema.passwordResetTokens.userId, user.id)).run();
+    })();
+
+    res.json({ ok: true, user: toSessionUser({ ...user, email }) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// What the pages before login need to know about this installation
+authRoutes.get('/config', (_req: Request, res: Response) => {
+  res.json({ emailEnabled: isSmtpConfigured() });
+});
+
 // Forgot password — A11: email normalization, B3: transaction
 authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -263,29 +309,7 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
     const normalizedEmail = email.toLowerCase().trim();
     const user = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
     if (user && !user.disabledAt) {
-      const token = generateMagicLinkToken();
-      const now = new Date().toISOString();
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
-
-      const createReset = sqlite.transaction(() => {
-        // Invalidate any existing unused reset tokens for this user
-        db.delete(schema.passwordResetTokens)
-          .where(and(
-            eq(schema.passwordResetTokens.userId, user.id),
-            sql`${schema.passwordResetTokens.usedAt} IS NULL`,
-          ))
-          .run();
-
-        db.insert(schema.passwordResetTokens).values({
-          id: randomUUID(),
-          userId: user.id,
-          token,
-          expiresAt,
-          createdAt: now,
-        }).run();
-      });
-
-      createReset();
+      const { token } = createPasswordReset(user.id);
       // Send in the background: response time and SMTP failures must not reveal whether the email is known
       sendPasswordResetEmail(normalizedEmail, token, user.locale).catch((err) => {
         console.error('Failed to send password reset email:', err);

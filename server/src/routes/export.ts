@@ -1,7 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
-import { db, schema } from '../db';
+import { db, schema, sqlite } from '../db';
 import { eq, ne, sql } from 'drizzle-orm';
+import Database from 'better-sqlite3';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 export const exportRoutes = Router();
 
@@ -150,6 +154,35 @@ exportRoutes.get('/', (_req: Request, res: Response, next: NextFunction) => {
       top5PerUser,
     });
   } catch (err) {
+    next(err);
+  }
+});
+
+// A copy of the whole database, to restore the app from: put it back as the database file.
+// Logins and unused links are left out, so a copy that leaks opens no account by itself.
+exportRoutes.get('/backup', async (_req: Request, res: Response, next: NextFunction) => {
+  let dir: string | undefined;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'readingcircle-backup-'));
+    const file = path.join(dir, 'backup.db');
+    await sqlite.backup(file);
+
+    const copy = new Database(file);
+    try {
+      copy.exec('DELETE FROM refresh_sessions; DELETE FROM password_reset_tokens; DELETE FROM invitations WHERE used_at IS NULL;');
+      // One plain file: without this the copy would need its -wal file next to it
+      copy.pragma('journal_mode = DELETE');
+      copy.exec('VACUUM');
+    } finally {
+      copy.close();
+    }
+
+    const cleanUp = dir;
+    res.download(file, `readingcircle-${new Date().toISOString().slice(0, 10)}.db`, () => {
+      fs.rmSync(cleanUp, { recursive: true, force: true });
+    });
+  } catch (err) {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
     next(err);
   }
 });

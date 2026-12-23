@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { db, schema, sqlite } from '../db';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
 import { generateMagicLinkToken } from '../utils/tokens';
 import { createSession, rotateSession, revokeUserSessions } from './sessions';
@@ -20,6 +20,32 @@ export function signAccessToken(user: AuthUser, tokenVersion: number, familyId: 
     JWT_SECRET,
     { algorithm: JWT_ALGORITHM, expiresIn: ACCESS_TOKEN_EXPIRY },
   );
+}
+
+type UserRecord = typeof schema.users.$inferSelect;
+
+/** What the client is told about the logged-in user. */
+export function toSessionUser(user: Pick<UserRecord, 'id' | 'username' | 'email' | 'isAdmin' | 'isTemporary' | 'locale'>) {
+  const { id, username, email, isAdmin, isTemporary, locale } = user;
+  return { id, username, email, isAdmin, isTemporary, locale };
+}
+
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
+
+/** Replaces any unused reset link of this user with a new one, valid for an hour. */
+export function createPasswordReset(userId: string): { token: string; expiresAt: string } {
+  const token = generateMagicLinkToken();
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+
+  sqlite.transaction(() => {
+    db.delete(schema.passwordResetTokens)
+      .where(and(eq(schema.passwordResetTokens.userId, userId), isNull(schema.passwordResetTokens.usedAt)))
+      .run();
+    db.insert(schema.passwordResetTokens).values({ id: randomUUID(), userId, token, expiresAt, createdAt: now }).run();
+  })();
+
+  return { token, expiresAt };
 }
 
 // A5: Dummy hash for timing oracle prevention — generated fresh at startup
@@ -80,13 +106,7 @@ export async function login(username: string, password: string) {
     throw new AppError(401, 'Invalid username or password');
   }
 
-  const authUser = {
-    id: user.id,
-    username: user.username,
-    isAdmin: user.isAdmin,
-    isTemporary: user.isTemporary,
-    locale: user.locale,
-  };
+  const authUser = toSessionUser(user);
 
   const { refreshToken, familyId } = createSession(user.id);
   const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
@@ -105,13 +125,7 @@ export async function refreshAccessToken(refreshToken: string) {
     throw new AppError(401, 'User not found');
   }
 
-  const authUser = {
-    id: user.id,
-    username: user.username,
-    isAdmin: user.isAdmin,
-    isTemporary: user.isTemporary,
-    locale: user.locale,
-  };
+  const authUser = toSessionUser(user);
 
   const accessToken = signAccessToken(authUser, user.tokenVersion, rotated.familyId);
 
@@ -164,13 +178,7 @@ export async function setupAccount(userId: string, username: string, password: s
   const user = db.select().from(schema.users).where(eq(schema.users.id, userId)).get();
   if (!user) throw new AppError(500, 'User not found after update');
 
-  const authUser = {
-    id: user.id,
-    username: user.username,
-    isAdmin: user.isAdmin,
-    isTemporary: user.isTemporary,
-    locale: user.locale,
-  };
+  const authUser = toSessionUser(user);
 
   const { refreshToken, familyId } = createSession(user.id);
   const accessToken = signAccessToken(authUser, user.tokenVersion, familyId);
@@ -293,15 +301,9 @@ export async function registerWithInvitation(token: string, username: string, pa
     return normalizedEmail;
   });
 
-  register();
+  const email = register();
 
-  const authUser = {
-    id: userId,
-    username: trimmedUsername,
-    isAdmin: false,
-    isTemporary: false,
-    locale,
-  };
+  const authUser = toSessionUser({ id: userId, username: trimmedUsername, email, isAdmin: false, isTemporary: false, locale });
 
   const { refreshToken, familyId } = createSession(userId);
   const accessToken = signAccessToken(authUser, 0, familyId);
