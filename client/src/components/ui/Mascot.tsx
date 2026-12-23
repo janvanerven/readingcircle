@@ -1,14 +1,34 @@
+import { useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { seasonOf } from '@/lib/season';
 
 /**
- * Hugo, who welcomes readers at the door: the design system gives the sign-in screen to him,
- * while Agnes hosts the rest. The picture is his portrait from the design system with the paper
- * cut away, framed so that the circle crops his shoulders. Decorative, so it has no text of its own.
+ * The sign-in page: Hugo, who welcomes readers at the door, stands on the quay holding out his
+ * badge card, with the canal behind him in the season of the day. The design system gives the
+ * sign-in screen to him, while Agnes hosts the rest. The picture is his pose from the design
+ * system with the paper cut away. The scene is decoration, so it has no text of its own.
+ *
+ * The scene itself comes from the design system's scenes.css; where it sits on the page is
+ * decided by the rc-door rules in index.css.
  */
-export function SignInPortrait({ className }: { className?: string }) {
+interface SignInSceneProps {
+  /** Shown in the top corner of the page, clear of the scene: the language switch */
+  corner?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}
+
+export function SignInScene({ corner, className, children }: SignInSceneProps) {
+  // Chosen when the page opens and kept, so it cannot change under the reader at midnight
+  const [season] = useState(() => seasonOf(new Date()));
+
   return (
-    <span className={cn('block size-36 overflow-hidden rounded-full bg-tint', className)}>
-      <img src="/canal-town/characters/art/hugo.webp" alt="" width={390} height={390} className="size-full" />
-    </span>
+    <div className={cn('ct-scene rc-door', className)} data-location="quay" data-season={season}>
+      <div className="ct-scene__art rc-door__art" aria-hidden="true">
+        <img src="/canal-town/characters/art/hugo-badge.webp" alt="" width={248} height={725} />
+      </div>
+      <div className="rc-door__form">{children}</div>
+      {corner && <div className="rc-door__corner">{corner}</div>}
+    </div>
   );
 }

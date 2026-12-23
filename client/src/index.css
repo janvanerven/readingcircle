@@ -165,3 +165,68 @@
     }
   }
 }
+
+/*
+ * The sign-in page (SignInScene): the quay from the design system's scenes.css with Hugo on it.
+ * These rules only place the scene; they stay outside the layers so that they can overrule
+ * scenes.css, which is not layered either.
+ *
+ * On a phone the scene is a band above the form. From 768px it lies along the bottom of the page
+ * behind the form, and Hugo stands on the quay just left of the form.
+ *
+ * The scene is blended into the page colour, so its box must not become a stacking context:
+ * no z-index, translate or opacity on .rc-door__art itself.
+ */
+.ct-scene.rc-door {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 1.5rem;
+}
+.rc-door .rc-door__art {
+  flex: none;
+  width: max(100%, 30rem);
+  margin: 0;
+}
+.rc-door .rc-door__art img {
+  width: auto;
+  height: 90%;
+  left: 50%;
+  translate: -50%;
+}
+.rc-door__form {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 30rem;   /* a 28rem form plus the page margin */
+  padding: 1rem 1rem 0;
+}
+.rc-door__corner {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+@media (min-width: 768px) {
+  .ct-scene.rc-door {
+    padding: 2rem 0;
+  }
+  .rc-door .rc-door__art {
+    position: absolute;
+    inset: auto 0 0;
+    width: min(100%, 1050px);
+    margin: 0 auto;
+  }
+  .rc-door .rc-door__art img {
+    height: 76%;
+    left: auto;
+    right: calc(50% + 15.5rem);   /* half the form and a gap away from the middle of the page */
+    translate: none;
+  }
+  .rc-door__form {
+    padding-top: 0;
+  }
+}
