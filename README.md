@@ -8,7 +8,7 @@ A self-hosted book club web application for managing book selections, meetings, 
 - **Meets** — Organize book club meetings with phase-based workflow (Draft → Voting → Reading → Completed)
 - **Blind Voting** — Distribute points across candidate books, with reveal and tie-break
 - **Availability Polling** — Members vote on proposed dates
-- **Top 5 Rankings** — After each meet, members rank their favourite books read so far
+- **Top 5 Rankings** — After each meet, members rank their favourite books read so far. The group ranking counts every member once, with the list they handed in last
 - **Invite-Only Access** — Admin invites members via email with magic link registration
 - **User Management** — Admin can promote/demote admins and manage members
 
@@ -166,6 +166,18 @@ networks:
 3. Complete the first-time setup (set a new password and email)
 4. Invite other members from the Members page
 
+## Forgotten passwords
+
+With SMTP configured, members reset their own password through "Forgot your password?" on the login page.
+
+Without SMTP, or when a member no longer has access to their email address, an admin makes a reset link on the Admin page (the key icon next to the member) and passes it on. The link works once and expires after an hour. Members change their email address themselves under Settings.
+
+If no admin can log in, make the link on the server:
+
+```bash
+docker exec -u appuser readingcircle node server/dist/scripts/reset-link.js <username>
+```
+
 ## Seeding and importing books
 
 ### Default books on first startup
@@ -194,6 +206,14 @@ This needs outgoing access to `openlibrary.org`. Set `OPENLIBRARY_BASE_URL` to u
 ## Data Persistence
 
 The SQLite database is stored at `/app/data/readingcircle.db` inside the container. Mount a volume to `/app/data` to persist data across container restarts and upgrades.
+
+### Backup and restore
+
+Admins download a copy of the whole database on the Admin page (**Download Database**). The copy is taken while the app keeps running. It contains the members with their hashed passwords, so keep it private. Logins, unused invitations and unused reset links are left out.
+
+To restore, stop the container, replace `readingcircle.db` in the data volume with the downloaded file, delete `readingcircle.db-wal` and `readingcircle.db-shm` if they are there, and start the container again. Everyone has to log in again.
+
+The JSON download on the same page is a readable overview of books, meets and Top 5 lists. The app cannot be restored from it.
 
 ## Building from Source
 
