@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
 import { api, ApiError } from '@/lib/api';
@@ -11,6 +11,7 @@ import { phaseDotColors, phaseTextColors } from '@/lib/phase-styles';
 import type { BookDetailResponse } from '@readingcircle/shared';
 import { BOOK_TYPES } from '@readingcircle/shared';
 import type { MeetPhase } from '@readingcircle/shared';
+import { Alert, Button, Card, EmptyState, IconButton, Input, Inset, Label, Loading, PageTitle, SectionTitle, Select, TextLink, Textarea } from '@/components/ui';
 
 export function BookDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -142,39 +143,36 @@ export function BookDetailPage() {
   };
 
   if (loading) {
-    return <div className="text-brown-light animate-pulse font-serif text-lg">{t('common.loading')}</div>;
+    return <Loading>{t('common.loading')}</Loading>;
   }
   if (loadError) {
-    return <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{t('common.loadError')}</div>;
+    return <Alert>{t('common.loadError')}</Alert>;
   }
 
   if (!book) {
     return (
-      <div className="text-center py-12">
-        <BookOpen className="w-12 h-12 text-brown-lighter mx-auto mb-3" />
-        <p className="text-brown-light">{t('bookDetail.bookNotFound')}</p>
-      </div>
+      <EmptyState icon={BookOpen} bare>{t('bookDetail.bookNotFound')}</EmptyState>
     );
   }
 
   return (
     <div className="space-y-6">
-      <Link to="/books" className="inline-flex items-center gap-1 text-sm text-burgundy hover:text-burgundy-light">
-        <ArrowLeft className="w-4 h-4" /> {t('bookDetail.backToReadingList')}
-      </Link>
+      <TextLink to="/books" className="inline-flex items-center gap-1 text-sm">
+        <ArrowLeft /> {t('bookDetail.backToReadingList')}
+      </TextLink>
 
       {/* Book info */}
-      <div className={`bg-white rounded-xl border border-warm-gray ${book.isRead ? 'border-l-4 border-l-sage' : ''} p-6 sm:p-8`}>
+      <Card className={book.isRead ? 'sm:p-6 border-l-4 border-l-accent' : 'sm:p-6'}>
         {editing ? (
           <form onSubmit={handleEdit} className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-serif font-semibold text-brown text-lg">{t('bookDetail.editBook')}</h2>
-              <button type="button" onClick={() => setEditing(false)} className="text-brown-lighter hover:text-brown" aria-label={t('common.close')}>
-                <X className="w-5 h-5" />
-              </button>
+              <SectionTitle>{t('bookDetail.editBook')}</SectionTitle>
+              <IconButton onClick={() => setEditing(false)} label={t('common.close')}>
+                <X />
+              </IconButton>
             </div>
             {editError && (
-              <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{editError}</div>
+              <Alert>{editError}</Alert>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <BookLookupField
@@ -189,93 +187,83 @@ export function BookDetailPage() {
                   year: form.year || result.year || '',
                   originalLanguage: form.originalLanguage || result.originalLanguage || '',
                 }))}
-                inputClass="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
               />
               <div>
-                <label htmlFor="edit-book-author" className="block text-sm font-medium text-brown mb-1">{t('books.authorLabel')} *</label>
-                <input
+                <Label htmlFor="edit-book-author">{t('books.authorLabel')} *</Label>
+                <Input
                   id="edit-book-author"
                   type="text"
                   value={editForm.author}
                   onChange={e => setEditForm({ ...editForm, author: e.target.value })}
                   required
-                  className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
                 />
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <label htmlFor="edit-book-year" className="block text-sm font-medium text-brown mb-1">{t('books.yearLabel')}</label>
-                <input
+                <Label htmlFor="edit-book-year">{t('books.yearLabel')}</Label>
+                <Input
                   id="edit-book-year"
                   type="text"
                   value={editForm.year}
                   onChange={e => setEditForm({ ...editForm, year: e.target.value })}
                   maxLength={30}
                   placeholder="e.g. 1984"
-                  className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
                 />
               </div>
               <div>
-                <label htmlFor="edit-book-country" className="block text-sm font-medium text-brown mb-1">{t('books.countryLabel')}</label>
-                <input
+                <Label htmlFor="edit-book-country">{t('books.countryLabel')}</Label>
+                <Input
                   id="edit-book-country"
                   type="text"
                   value={editForm.country}
                   onChange={e => setEditForm({ ...editForm, country: e.target.value })}
                   maxLength={50}
-                  className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
                 />
               </div>
               <div>
-                <label htmlFor="edit-book-language" className="block text-sm font-medium text-brown mb-1">{t('books.originalLanguageLabel')}</label>
-                <input
+                <Label htmlFor="edit-book-language">{t('books.originalLanguageLabel')}</Label>
+                <Input
                   id="edit-book-language"
                   type="text"
                   value={editForm.originalLanguage}
                   onChange={e => setEditForm({ ...editForm, originalLanguage: e.target.value })}
                   maxLength={50}
-                  className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
                 />
               </div>
               <div>
-                <label htmlFor="edit-book-type" className="block text-sm font-medium text-brown mb-1">{t('books.typeLabel')}</label>
-                <select
+                <Label htmlFor="edit-book-type">{t('books.typeLabel')}</Label>
+                <Select
                   id="edit-book-type"
                   value={editForm.type}
                   onChange={e => setEditForm({ ...editForm, type: e.target.value })}
-                  className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
                 >
                   <option value="">--</option>
                   {BOOK_TYPES.map(bt => <option key={bt} value={bt}>{bt}</option>)}
-                </select>
+                </Select>
               </div>
             </div>
             <div>
-              <label htmlFor="edit-book-introduction" className="block text-sm font-medium text-brown mb-1">{t('books.introductionLabel')}</label>
-              <textarea
+              <Label htmlFor="edit-book-introduction">{t('books.introductionLabel')}</Label>
+              <Textarea
                 id="edit-book-introduction"
                 value={editForm.introduction}
                 onChange={e => setEditForm({ ...editForm, introduction: e.target.value })}
                 rows={4}
-                className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition resize-none"
               />
             </div>
             <div className="flex gap-3">
-              <button
+              <Button variant="primary"
                 type="submit"
                 disabled={editSaving}
-                className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
               >
                 {editSaving ? t('bookDetail.saving') : t('bookDetail.saveChanges')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="quiet"
                 onClick={() => setEditing(false)}
-                className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm"
               >
                 {t('common.cancel')}
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -284,14 +272,14 @@ export function BookDetailPage() {
               <BookCover coverUrl={book.coverUrl} title={book.title} size="lg" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-2xl sm:text-3xl font-serif font-bold text-brown">{book.title}</h1>
+                  <PageTitle>{book.title}</PageTitle>
                   {book.isRead && (
-                    <CheckCircle className="w-5 h-5 text-sage-dark flex-shrink-0" />
+                    <CheckCircle className="text-primary" />
                   )}
                 </div>
-                <p className="text-lg text-brown-light mt-1">{t('common.by')} {book.author}</p>
+                <p className="text-lg text-muted mt-1">{t('common.by')} {book.author}</p>
                 {(book.year || book.country || book.originalLanguage || book.type) && (
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-2 text-xs text-brown-light">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-2 text-xs text-muted">
                     {[book.year, book.country, book.originalLanguage].filter(Boolean).map((val, i, arr) => (
                       <span key={i}>
                         {val}{i < arr.length - 1 && <span className="ml-1.5">·</span>}
@@ -299,188 +287,176 @@ export function BookDetailPage() {
                     ))}
                     {[book.year, book.country, book.originalLanguage].some(Boolean) && book.type && <span>·</span>}
                     {book.type && (
-                      <span className="inline-flex items-center gap-1 text-burgundy font-medium">
-                        <span className="w-1.5 h-1.5 rounded-full bg-burgundy inline-block" />
+                      <span className="inline-flex items-center gap-1 text-primary font-bold">
+                        <span className="size-1.5 rounded-full bg-primary inline-block" />
                         {book.type}
                       </span>
                     )}
                   </div>
                 )}
-                <div className="flex items-center gap-3 mt-3">
-                  <button
+                <div className="flex flex-wrap items-center gap-3 mt-3">
+                  <Button
                     onClick={toggleRead}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                      book.userHasRead
-                        ? 'bg-sage/20 text-sage-dark hover:bg-sage/30'
-                        : 'border border-warm-gray text-brown-light hover:bg-warm-gray-light'
-                    }`}
+                    aria-pressed={book.userHasRead}
+                    className={book.userHasRead ? 'border-primary bg-tint text-primary' : ''}
                   >
-                    <CheckCircle className="w-4 h-4" />
+                    <CheckCircle />
                     {book.userHasRead ? t('bookDetail.read') : t('bookDetail.markAsRead')}
-                  </button>
-                  <span className="text-sm text-brown-lighter">{t('bookDetail.addedByOn', { name: book.addedByUsername, date: formatDate(book.createdAt) })}</span>
+                  </Button>
+                  <span className="text-sm text-muted">{t('bookDetail.addedByOn', { name: book.addedByUsername, date: formatDate(book.createdAt) })}</span>
                 </div>
-                {readError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mt-3">{readError}</div>}
+                {readError && <Alert className="mt-3">{readError}</Alert>}
               </div>
               {canEditOrDelete && (
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <button
+                <div className="flex items-center gap-2 shrink-0">
+                  <IconButton
                     onClick={startEditing}
-                    className="p-2 text-brown-lighter hover:text-burgundy hover:bg-burgundy/5 rounded-lg transition-colors"
-                    title={t('bookDetail.editBook')}
-                    aria-label={t('bookDetail.editBook')}
+                    label={t('bookDetail.editBook')}
                   >
-                    <Pencil className="w-4 h-4" />
-                  </button>
+                    <Pencil />
+                  </IconButton>
                   {canDelete ? (
-                    <button
+                    <IconButton tone="danger"
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="p-2 text-brown-lighter hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                      title={t('common.delete')}
-                      aria-label={t('common.delete')}
+                      label={t('common.delete')}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <Trash2 />
+                    </IconButton>
                   ) : (
-                    <button
+                    <IconButton
                       disabled
-                      className="p-2 text-brown-lighter/40 rounded-lg cursor-not-allowed"
-                      title={t('bookDetail.cannotDelete')}
-                      aria-label={t('bookDetail.cannotDelete')}
+                      label={t('bookDetail.cannotDelete')}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <Trash2 />
+                    </IconButton>
                   )}
                 </div>
               )}
             </div>
             {book.introduction && (
-              <div className="mt-6 p-4 bg-cream rounded-lg">
-                <p className="text-brown whitespace-pre-wrap">{book.introduction}</p>
-              </div>
+              <Inset className="mt-6">
+                <p className="text-ink whitespace-pre-wrap">{book.introduction}</p>
+              </Inset>
             )}
           </>
         )}
 
         {/* Delete confirmation */}
         {showDeleteConfirm && (
-          <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-700 mb-3">{t('bookDetail.deleteConfirm', { title: book.title })}</p>
+          <Alert icon={false} className="mt-4 p-4">
+            <p className="mb-3">{t('bookDetail.deleteConfirm', { title: book.title })}</p>
             {deleteError && (
-              <p className="text-sm text-red-600 mb-3">{deleteError}</p>
+              <p className="mb-3 font-bold">{deleteError}</p>
             )}
             <div className="flex gap-3">
-              <button
+              <Button variant="danger"
                 onClick={handleDelete}
                 disabled={deleting}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
               >
                 {deleting ? t('bookDetail.deleting') : t('bookDetail.yesDelete')}
-              </button>
-              <button
+              </Button>
+              <Button variant="quiet"
                 onClick={() => { setShowDeleteConfirm(false); setDeleteError(''); }}
-                className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm"
               >
                 {t('common.cancel')}
-              </button>
+              </Button>
             </div>
-          </div>
+          </Alert>
         )}
-      </div>
+      </Card>
 
       {/* Meet history */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl border border-warm-gray p-6">
-          <h2 className="font-serif font-semibold text-brown mb-3 flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-burgundy" />
+        <Card>
+          <SectionTitle className="mb-3 flex items-center gap-2">
+            <Calendar className="text-primary" />
             {t('bookDetail.selectedInMeets')}
-          </h2>
+          </SectionTitle>
           {book.selectedInMeets.length === 0 ? (
-            <p className="text-sm text-brown-light">{t('bookDetail.notSelectedYet')}</p>
+            <p className="text-sm text-muted">{t('bookDetail.notSelectedYet')}</p>
           ) : (
             <ul className="space-y-2">
               {book.selectedInMeets.map(m => (
                 <li key={m.id}>
-                  <Link to={`/meets/${m.id}`} className="text-sm text-burgundy hover:text-burgundy-light flex items-center justify-between">
+                  <TextLink to={`/meets/${m.id}`} className="text-sm flex items-center justify-between gap-3">
                     <span>{meetLabel(m)}</span>
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <span className={`w-2 h-2 rounded-full ${phaseDotColors[m.phase as MeetPhase]}`} />
+                    <span className="flex items-center gap-1.5 text-xs font-normal whitespace-nowrap">
+                      <span className={`size-2 rounded-full ${phaseDotColors[m.phase as MeetPhase]}`} />
                       <span className={phaseTextColors[m.phase as MeetPhase]}>{t('meets.phases.' + m.phase)}</span>
                     </span>
-                  </Link>
+                  </TextLink>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </Card>
 
-        <div className="bg-white rounded-xl border border-warm-gray p-6">
-          <h2 className="font-serif font-semibold text-brown mb-3 flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-sage" />
+        <Card>
+          <SectionTitle className="mb-3 flex items-center gap-2">
+            <BookOpen className="text-primary" />
             {t('bookDetail.candidateInMeets')}
-          </h2>
+          </SectionTitle>
           {book.candidateInMeets.length === 0 ? (
-            <p className="text-sm text-brown-light">{t('bookDetail.notCandidateYet')}</p>
+            <p className="text-sm text-muted">{t('bookDetail.notCandidateYet')}</p>
           ) : (
             <ul className="space-y-2">
               {book.candidateInMeets.map(m => (
                 <li key={m.id}>
-                  <Link to={`/meets/${m.id}`} className="text-sm text-burgundy hover:text-burgundy-light flex items-center justify-between">
+                  <TextLink to={`/meets/${m.id}`} className="text-sm flex items-center justify-between gap-3">
                     <span>{meetLabel(m)}</span>
-                    <span className="flex items-center gap-1.5 text-xs">
-                      <span className={`w-2 h-2 rounded-full ${phaseDotColors[m.phase as MeetPhase]}`} />
+                    <span className="flex items-center gap-1.5 text-xs font-normal whitespace-nowrap">
+                      <span className={`size-2 rounded-full ${phaseDotColors[m.phase as MeetPhase]}`} />
                       <span className={phaseTextColors[m.phase as MeetPhase]}>{t('meets.phases.' + m.phase)}</span>
                     </span>
-                  </Link>
+                  </TextLink>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </Card>
       </div>
 
       {/* Comments */}
-      <div className="bg-white rounded-xl border border-warm-gray p-6">
-        <h2 className="font-serif font-semibold text-brown mb-4 flex items-center gap-2">
-          <MessageSquare className="w-5 h-5 text-brown-light" />
+      <Card>
+        <SectionTitle className="mb-4 flex items-center gap-2">
+          <MessageSquare className="text-muted" />
           {t('bookDetail.comments', { count: book.comments.length })}
-        </h2>
+        </SectionTitle>
 
         {book.comments.length > 0 && (
           <div className="space-y-4 mb-6">
             {book.comments.map(c => (
-              <div key={c.id} className="border-b border-warm-gray-light pb-4 last:border-0">
+              <div key={c.id} className="border-b border-line pb-4">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm font-medium text-brown">{c.username}</span>
-                  <span className="text-xs text-brown-lighter">{formatDate(c.createdAt)}</span>
+                  <span className="text-sm font-bold text-ink">{c.username}</span>
+                  <span className="text-xs text-muted">{formatDate(c.createdAt)}</span>
                 </div>
-                <p className="text-sm text-brown whitespace-pre-wrap">{c.content}</p>
+                <p className="text-sm text-ink whitespace-pre-wrap">{c.content}</p>
               </div>
             ))}
           </div>
         )}
 
-        {commentError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mb-3">{commentError}</div>}
+        {commentError && <Alert className="mb-3">{commentError}</Alert>}
 
-        <form onSubmit={handleComment} className="flex gap-3">
+        <form onSubmit={handleComment} className="flex gap-2">
           <label htmlFor="book-comment" className="sr-only">{t('bookDetail.addComment')}</label>
-          <input
+          <Input
             id="book-comment"
             type="text"
             value={comment}
             onChange={e => setComment(e.target.value)}
             placeholder={t('bookDetail.addComment')}
-            className="flex-1 px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown placeholder:text-brown-lighter focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
+            className="flex-1"
           />
-          <button
+          <Button variant="primary"
             type="submit"
             disabled={submitting || !comment.trim()}
-            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {t('common.post')}
-          </button>
+          </Button>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

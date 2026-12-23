@@ -8,9 +8,9 @@ interface BookCoverProps {
 }
 
 const sizeClasses = {
-  sm: 'w-10 h-14 rounded-lg',
-  md: 'w-12 h-16 rounded-lg',
-  lg: 'w-32 h-48 rounded-xl',
+  sm: 'w-10 h-14 rounded-control',
+  md: 'w-12 h-16 rounded-control',
+  lg: 'w-32 h-48 rounded-card',
 };
 
 const iconSizes = {
@@ -24,8 +24,8 @@ export function BookCover({ coverUrl, title, size = 'md' }: BookCoverProps) {
 
   if (!coverUrl || failed) {
     return (
-      <div className={`${sizeClasses[size]} bg-burgundy/10 flex items-center justify-center flex-shrink-0`}>
-        <BookOpen className={`${iconSizes[size]} text-burgundy`} />
+      <div className={`${sizeClasses[size]} bg-tint flex items-center justify-center shrink-0`}>
+        <BookOpen className={`${iconSizes[size]} text-primary`} />
       </div>
     );
   }
@@ -35,7 +35,7 @@ export function BookCover({ coverUrl, title, size = 'md' }: BookCoverProps) {
       src={coverUrl}
       alt={title}
       onError={() => setFailed(true)}
-      className={`${sizeClasses[size]} object-cover shadow-sm flex-shrink-0`}
+      className={`${sizeClasses[size]} object-cover shrink-0`}
     />
   );
 }

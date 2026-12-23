@@ -4,6 +4,8 @@ import { Upload, X, FileText, Search } from 'lucide-react';
 import { parseCsv } from '@readingcircle/shared';
 import { MAX_IMPORT_ROWS, rowsFromLines, rowsFromRecords, type ImportInputRow } from '@/lib/importJobs';
 import { ErrorAlert } from './ErrorAlert';
+import { Button, IconButton, Label, Textarea, buttonVariants, focusWithinRing } from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 interface ImportStartFormProps {
   starting: boolean;
@@ -43,8 +45,8 @@ export function ImportStartForm({ starting, onStart }: ImportStartFormProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex items-center gap-2 px-4 py-2 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm font-medium cursor-pointer focus-within:ring-2 focus-within:ring-burgundy focus-within:ring-offset-2">
-          <Upload className="w-4 h-4" />
+        <label className={cn(buttonVariants(), focusWithinRing)}>
+          <Upload />
           {t('importJob.chooseCsv')}
           <input
             ref={fileInputRef}
@@ -55,13 +57,12 @@ export function ImportStartForm({ starting, onStart }: ImportStartFormProps) {
           />
         </label>
         {file && (
-          <span className="inline-flex items-center gap-2 text-sm text-brown">
-            <FileText className="w-4 h-4 text-brown-light" />
+          <span className="inline-flex items-center gap-2 text-sm text-ink">
+            <FileText className="text-muted" />
             {file.name}
-            <button type="button" onClick={() => setFile(null)} aria-label={t('importJob.removeFile')}
-              className="text-brown-lighter hover:text-brown p-1">
-              <X className="w-4 h-4" />
-            </button>
+            <IconButton onClick={() => setFile(null)} label={t('importJob.removeFile')}>
+              <X />
+            </IconButton>
           </span>
         )}
       </div>
@@ -70,14 +71,13 @@ export function ImportStartForm({ starting, onStart }: ImportStartFormProps) {
 
       {!file && (
         <div>
-          <label htmlFor={textId} className="block text-sm font-medium text-brown mb-1">{t('importJob.pasteLabel')}</label>
-          <textarea
+          <Label htmlFor={textId}>{t('importJob.pasteLabel')}</Label>
+          <Textarea
             id={textId}
             value={text}
             onChange={e => setText(e.target.value)}
             rows={5}
             placeholder={t('importJob.pastePlaceholder')}
-            className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown text-sm placeholder:text-brown-lighter focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
           />
         </div>
       )}
@@ -85,16 +85,14 @@ export function ImportStartForm({ starting, onStart }: ImportStartFormProps) {
       {tooMany && <ErrorAlert message={t('importJob.tooMany', { max: MAX_IMPORT_ROWS, count: rows.length })} />}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
+        <Button variant="primary"
           onClick={() => onStart(rows)}
           disabled={starting || rows.length === 0 || tooMany}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
         >
-          <Search className="w-4 h-4" />
+          <Search />
           {starting ? t('importJob.starting') : t('importJob.startLookup')}
-        </button>
-        <span className="text-sm text-brown-light" aria-live="polite">
+        </Button>
+        <span className="text-sm text-muted" aria-live="polite">
           {t('importJob.rowCount', { count: rows.length })}
         </span>
       </div>

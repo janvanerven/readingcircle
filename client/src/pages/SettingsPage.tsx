@@ -4,6 +4,7 @@ import { useAuth, type AuthUser } from '@/lib/auth';
 import { api } from '@/lib/api';
 import { Settings, User, Lock, Globe, Mail } from 'lucide-react';
 import { PASSWORD_REQUIREMENTS, USERNAME_REQUIREMENTS } from '@readingcircle/shared';
+import { Alert, Button, Card, Input, Label, PageTitle, SectionTitle, Select } from '@/components/ui';
 
 export function SettingsPage() {
   const { user, updateUser } = useAuth();
@@ -33,6 +34,7 @@ export function SettingsPage() {
 
   // Language
   const [languageSaving, setLanguageSaving] = useState(false);
+
 
   const handleUsernameChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,31 +134,29 @@ export function SettingsPage() {
     }
   };
 
-  const inputClass = 'w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition';
-
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-serif font-bold text-burgundy flex items-center gap-3">
-        <Settings className="w-8 h-8" />
+      <PageTitle className="flex items-center gap-3">
+        <Settings className="size-6" />
         {t('settings.title')}
-      </h1>
+      </PageTitle>
 
       {/* Change Username */}
-      <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
-          <User className="w-5 h-5 text-burgundy" />
+      <Card className="space-y-4">
+        <SectionTitle className="flex items-center gap-2">
+          <User className="text-primary" />
           {t('settings.changeUsername')}
-        </h2>
-        <p className="text-sm text-brown-light">{t('settings.currentUsername')} <strong className="text-brown">{user?.username}</strong></p>
-        <p className="text-xs text-brown-light">{t('settings.usernameInvalid')}</p>
+        </SectionTitle>
+        <p className="text-sm text-muted">{t('settings.currentUsername')} <strong className="text-ink">{user?.username}</strong></p>
+        <p className="text-xs text-muted">{t('settings.usernameInvalid')}</p>
 
-        {usernameError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{usernameError}</div>}
-        {usernameSuccess && <div className="bg-sage/10 text-sage-dark px-4 py-3 rounded-lg text-sm border border-sage/30">{usernameSuccess}</div>}
+        {usernameError && <Alert>{usernameError}</Alert>}
+        {usernameSuccess && <Alert tone="success">{usernameSuccess}</Alert>}
 
         <form onSubmit={handleUsernameChange} className="space-y-3">
           <div>
-            <label htmlFor="settings-new-username" className="block text-sm font-medium text-brown mb-1">{t('settings.newUsername')}</label>
-            <input
+            <Label htmlFor="settings-new-username">{t('settings.newUsername')}</Label>
+            <Input
               id="settings-new-username"
               type="text"
               value={newUsername}
@@ -164,153 +164,142 @@ export function SettingsPage() {
               required
               minLength={2}
               maxLength={30}
-              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="settings-username-password" className="block text-sm font-medium text-brown mb-1">{t('settings.currentPassword')}</label>
-            <input
+            <Label htmlFor="settings-username-password">{t('settings.currentPassword')}</Label>
+            <Input
               id="settings-username-password"
               type="password"
               value={usernamePassword}
               onChange={e => setUsernamePassword(e.target.value)}
               required
-              className={inputClass}
             />
           </div>
-          <button
+          <Button variant="primary"
             type="submit"
             disabled={usernameSubmitting}
-            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {usernameSubmitting ? t('settings.updating') : t('settings.updateUsername')}
-          </button>
+          </Button>
         </form>
-      </div>
+      </Card>
 
       {/* Change Email */}
-      <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
-          <Mail className="w-5 h-5 text-burgundy" />
+      <Card className="space-y-4">
+        <SectionTitle className="flex items-center gap-2">
+          <Mail className="text-primary" />
           {t('settings.changeEmail')}
-        </h2>
-        <p className="text-sm text-brown-light">{t('settings.currentEmail')} <strong className="text-brown">{user?.email || t('settings.noEmail')}</strong></p>
+        </SectionTitle>
+        <p className="text-sm text-muted">{t('settings.currentEmail')} <strong className="text-ink">{user?.email || t('settings.noEmail')}</strong></p>
 
-        {emailError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{emailError}</div>}
-        {emailSuccess && <div className="bg-sage/10 text-sage-dark px-4 py-3 rounded-lg text-sm border border-sage/30">{emailSuccess}</div>}
+        {emailError && <Alert>{emailError}</Alert>}
+        {emailSuccess && <Alert tone="success">{emailSuccess}</Alert>}
 
         <form onSubmit={handleEmailChange} className="space-y-3">
           <div>
-            <label htmlFor="settings-new-email" className="block text-sm font-medium text-brown mb-1">{t('settings.newEmail')}</label>
-            <input
+            <Label htmlFor="settings-new-email">{t('settings.newEmail')}</Label>
+            <Input
               id="settings-new-email"
               type="email"
               value={newEmail}
               onChange={e => setNewEmail(e.target.value)}
               required
               autoComplete="email"
-              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="settings-email-password" className="block text-sm font-medium text-brown mb-1">{t('settings.currentPassword')}</label>
-            <input
+            <Label htmlFor="settings-email-password">{t('settings.currentPassword')}</Label>
+            <Input
               id="settings-email-password"
               type="password"
               value={emailPassword}
               onChange={e => setEmailPassword(e.target.value)}
               required
               autoComplete="current-password"
-              className={inputClass}
             />
           </div>
-          <button
+          <Button variant="primary"
             type="submit"
             disabled={emailSubmitting}
-            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {emailSubmitting ? t('settings.updating') : t('settings.updateEmail')}
-          </button>
+          </Button>
         </form>
-      </div>
+      </Card>
 
       {/* Change Password */}
-      <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
-          <Lock className="w-5 h-5 text-burgundy" />
+      <Card className="space-y-4">
+        <SectionTitle className="flex items-center gap-2">
+          <Lock className="text-primary" />
           {t('settings.changePassword')}
-        </h2>
-        <p className="text-xs text-brown-light">{PASSWORD_REQUIREMENTS.description}</p>
+        </SectionTitle>
+        <p className="text-xs text-muted">{PASSWORD_REQUIREMENTS.description}</p>
 
-        {passwordError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{passwordError}</div>}
-        {passwordSuccess && <div className="bg-sage/10 text-sage-dark px-4 py-3 rounded-lg text-sm border border-sage/30">{passwordSuccess}</div>}
+        {passwordError && <Alert>{passwordError}</Alert>}
+        {passwordSuccess && <Alert tone="success">{passwordSuccess}</Alert>}
 
         <form onSubmit={handlePasswordChange} className="space-y-3">
           <div>
-            <label htmlFor="settings-current-password" className="block text-sm font-medium text-brown mb-1">{t('settings.currentPassword')}</label>
-            <input
+            <Label htmlFor="settings-current-password">{t('settings.currentPassword')}</Label>
+            <Input
               id="settings-current-password"
               type="password"
               value={currentPassword}
               onChange={e => setCurrentPassword(e.target.value)}
               required
-              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="settings-new-password" className="block text-sm font-medium text-brown mb-1">{t('settings.newPassword')}</label>
-            <input
+            <Label htmlFor="settings-new-password">{t('settings.newPassword')}</Label>
+            <Input
               id="settings-new-password"
               type="password"
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}
               required
               minLength={8}
-              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor="settings-confirm-password" className="block text-sm font-medium text-brown mb-1">{t('settings.confirmNewPassword')}</label>
-            <input
+            <Label htmlFor="settings-confirm-password">{t('settings.confirmNewPassword')}</Label>
+            <Input
               id="settings-confirm-password"
               type="password"
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
               required
               minLength={8}
-              className={inputClass}
             />
           </div>
-          <button
+          <Button variant="primary"
             type="submit"
             disabled={passwordSubmitting}
-            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {passwordSubmitting ? t('settings.updating') : t('settings.updatePassword')}
-          </button>
+          </Button>
         </form>
-      </div>
+      </Card>
 
       {/* Language */}
-      <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
-          <Globe className="w-5 h-5 text-burgundy" />
+      <Card className="space-y-4">
+        <SectionTitle className="flex items-center gap-2">
+          <Globe className="text-primary" />
           {t('settings.language')}
-        </h2>
+        </SectionTitle>
         <div>
-          <label htmlFor="settings-language" className="block text-sm font-medium text-brown mb-1">{t('settings.languageLabel')}</label>
-          <select
+          <Label htmlFor="settings-language">{t('settings.languageLabel')}</Label>
+          <Select
             id="settings-language"
             value={i18n.language}
             onChange={e => handleLanguageChange(e.target.value)}
             disabled={languageSaving}
-            className={inputClass}
           >
             <option value="en">{t('settings.english')}</option>
             <option value="nl">{t('settings.dutch')}</option>
-          </select>
+          </Select>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

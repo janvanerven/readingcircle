@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Trophy, X, ChevronUp, ChevronDown } from 'lucide-react';
 import type { MeetDetailResponse, BookResponse, Top5EntryResponse } from '@readingcircle/shared';
+import { Alert, Button, Card, IconButton, Inset, RankBadge, SectionTitle, Select } from '@/components/ui';
 
 export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailResponse; books: BookResponse[]; onUpdate: () => void }) {
   const { t } = useTranslation();
@@ -63,13 +64,13 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
   const maxEntries = Math.min(5, eligibleBooks.length);
 
   return (
-    <div className="bg-white rounded-xl border border-warm-gray p-6">
+    <Card>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-burgundy" />
+        <SectionTitle className="flex items-center gap-2">
+          <Trophy className="text-primary" />
           {t('meetDetail.top5Books')}
-        </h2>
-        <button onClick={() => {
+        </SectionTitle>
+        <Button variant="quiet" onClick={() => {
           if (!showForm) {
             // Start from the saved ranking
             setEntries([...myEntries]
@@ -77,19 +78,19 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
               .map((e, i) => ({ bookId: e.bookId, rank: i + 1 })));
           }
           setShowForm(!showForm);
-        }} className="text-sm text-burgundy hover:text-burgundy-light font-medium">
+        }}>
           {myEntries.length > 0 ? t('meetDetail.updateMyTop5') : t('meetDetail.addMyTop5')}
-        </button>
+        </Button>
       </div>
 
-      {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mb-4">{error}</div>}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {showForm && (
-        <div className="bg-cream rounded-lg p-4 mb-4 space-y-3">
-          <p className="text-sm text-brown-light">{t('meetDetail.selectUpTo', { max: maxEntries })}</p>
+        <Inset className="mb-4 space-y-3">
+          <p className="text-sm text-muted">{t('meetDetail.selectUpTo', { max: maxEntries })}</p>
 
           {/* Add book to ranking */}
-          <select
+          <Select
             value=""
             onChange={e => {
               if (!e.target.value) return;
@@ -98,7 +99,6 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
               setEntries([...entries, { bookId: e.target.value, rank: nextRank }]);
             }}
             disabled={entries.length >= maxEntries}
-            className="w-full px-3 py-2 rounded-lg border border-warm-gray bg-white text-brown text-sm focus:outline-none focus:ring-2 focus:ring-burgundy/30"
           >
             <option value="">{t('meetDetail.addToRanking')}</option>
             {eligibleBooks
@@ -107,7 +107,7 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
               .map(b => (
                 <option key={b.id} value={b.id}>{b.title} — {b.author}</option>
               ))}
-          </select>
+          </Select>
 
           {/* Ranked list with up/down arrows */}
           {entries
@@ -115,11 +115,11 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
             .map((entry, idx) => {
               const book = books.find(b => b.id === entry.bookId);
               return (
-                <div key={entry.bookId} className="flex items-center gap-2 p-2 bg-white rounded-lg border border-warm-gray-light">
-                  <span className="w-6 h-6 rounded-full bg-burgundy text-white text-xs flex items-center justify-center font-medium flex-shrink-0">{idx + 1}</span>
-                  <span className="text-sm text-brown flex-1 min-w-0 truncate">{book ? `${book.title} — ${book.author}` : entry.bookId}</span>
-                  <div className="flex items-center gap-0.5 flex-shrink-0">
-                    <button
+                <div key={entry.bookId} className="flex items-center gap-2 pl-2 bg-surface rounded-control border border-line">
+                  <RankBadge rank={idx + 1} />
+                  <span className="text-sm text-ink flex-1 min-w-0 truncate">{book ? `${book.title} — ${book.author}` : entry.bookId}</span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <IconButton
                       onClick={() => {
                         if (idx === 0) return;
                         const sorted = [...entries].sort((a, b) => a.rank - b.rank);
@@ -130,12 +130,11 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
                         ));
                       }}
                       disabled={idx === 0}
-                      className="p-1 text-brown-lighter hover:text-burgundy disabled:opacity-30"
-                      title={t('meetDetail.moveUp')}
+                      label={t('meetDetail.moveUp')}
                     >
-                      <ChevronUp className="w-4 h-4" />
-                    </button>
-                    <button
+                      <ChevronUp />
+                    </IconButton>
+                    <IconButton
                       onClick={() => {
                         if (idx === entries.length - 1) return;
                         const sorted = [...entries].sort((a, b) => a.rank - b.rank);
@@ -146,44 +145,41 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
                         ));
                       }}
                       disabled={idx === entries.length - 1}
-                      className="p-1 text-brown-lighter hover:text-burgundy disabled:opacity-30"
-                      title={t('meetDetail.moveDown')}
+                      label={t('meetDetail.moveDown')}
                     >
-                      <ChevronDown className="w-4 h-4" />
-                    </button>
-                    <button
+                      <ChevronDown />
+                    </IconButton>
+                    <IconButton tone="danger"
                       onClick={() => {
                         const removed = entries.filter(en => en.bookId !== entry.bookId);
                         // Re-rank remaining entries
                         const sorted = removed.sort((a, b) => a.rank - b.rank);
                         setEntries(sorted.map((en, i) => ({ ...en, rank: i + 1 })));
                       }}
-                      className="p-1 text-red-400 hover:text-red-600"
-                      title={t('meetDetail.remove')}
+                      label={t('meetDetail.remove')}
                     >
-                      <X className="w-4 h-4" />
-                    </button>
+                      <X />
+                    </IconButton>
                   </div>
                 </div>
               );
             })}
 
-          <button onClick={submitTop5} disabled={submitting || entries.length === 0}
-            className="px-4 py-2 bg-burgundy text-white rounded-lg text-sm font-medium disabled:opacity-50">
+          <Button variant="primary" onClick={submitTop5} disabled={submitting || entries.length === 0}>
             {submitting ? t('meetDetail.saving') : t('meetDetail.saveTop5')}
-          </button>
-        </div>
+          </Button>
+        </Inset>
       )}
 
       {/* My entries */}
       {myEntries.length > 0 && (
         <div className="mb-4">
-          <h3 className="text-sm font-medium text-brown mb-2">{t('meetDetail.yourTop5')}</h3>
+          <SectionTitle as="h3" className="mb-2">{t('meetDetail.yourTop5')}</SectionTitle>
           <ol className="space-y-1">
             {myEntries.sort((a, b) => a.rank - b.rank).map(e => (
               <li key={e.id} className="flex items-center gap-2 text-sm">
-                <span className="w-5 h-5 rounded-full bg-burgundy/10 text-burgundy text-xs flex items-center justify-center font-medium">{e.rank}</span>
-                <span className="text-brown">{e.bookTitle}</span>
+                <RankBadge rank={e.rank} />
+                <span className="text-ink">{e.bookTitle}</span>
               </li>
             ))}
           </ol>
@@ -193,12 +189,12 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
       {/* Others' entries */}
       {Array.from(userGroups.entries()).map(([userId, userEntries]) => (
         <div key={userId} className="mb-4 last:mb-0">
-          <h3 className="text-sm font-medium text-brown mb-2">{t('meetDetail.usersTop5', { name: userEntries[0]?.username })}</h3>
+          <SectionTitle as="h3" className="mb-2">{t('meetDetail.usersTop5', { name: userEntries[0]?.username })}</SectionTitle>
           <ol className="space-y-1">
             {userEntries.sort((a, b) => a.rank - b.rank).map(e => (
               <li key={e.id} className="flex items-center gap-2 text-sm">
-                <span className="w-5 h-5 rounded-full bg-warm-gray text-brown text-xs flex items-center justify-center font-medium">{e.rank}</span>
-                <span className="text-brown">{e.bookTitle}</span>
+                <RankBadge rank={e.rank} />
+                <span className="text-ink">{e.bookTitle}</span>
               </li>
             ))}
           </ol>
@@ -206,8 +202,8 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
       ))}
 
       {meet.top5Entries.length === 0 && !showForm && (
-        <p className="text-sm text-brown-light">{t('meetDetail.noTop5Yet')}</p>
+        <p className="text-sm text-muted">{t('meetDetail.noTop5Yet')}</p>
       )}
-    </div>
+    </Card>
   );
 }

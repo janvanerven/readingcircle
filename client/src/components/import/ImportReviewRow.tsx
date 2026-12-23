@@ -10,20 +10,20 @@ import { BookCover } from '@/components/BookCover';
 import { errorMessage } from '@/lib/importJobs';
 import { ErrorAlert } from './ErrorAlert';
 import type { RowUpdate } from './types';
+import type { BadgeTone } from '@/components/ui';
+import { Badge, Button, Input, Inset, Label, Select, Textarea } from '@/components/ui';
 
-const statusStyles: Record<ImportRowStatus, { icon: LucideIcon; className: string }> = {
-  pending: { icon: CircleDashed, className: 'bg-warm-gray text-brown' },
-  matched: { icon: CheckCircle, className: 'bg-sage/20 text-sage-dark' },
-  ambiguous: { icon: HelpCircle, className: 'bg-amber-100 text-amber-800' },
-  not_found: { icon: SearchX, className: 'bg-red-50 text-red-700' },
-  duplicate: { icon: Copy, className: 'bg-warm-gray-light text-brown' },
-  skipped: { icon: MinusCircle, className: 'bg-warm-gray-light text-brown' },
-  imported: { icon: CheckCircle, className: 'bg-sage/20 text-sage-dark' },
-  error: { icon: XCircle, className: 'bg-red-50 text-red-700' },
+const statusStyles: Record<ImportRowStatus, { icon: LucideIcon; tone: BadgeTone }> = {
+  pending: { icon: CircleDashed, tone: 'neutral' },
+  matched: { icon: CheckCircle, tone: 'primary' },
+  ambiguous: { icon: HelpCircle, tone: 'attention' },
+  not_found: { icon: SearchX, tone: 'error' },
+  duplicate: { icon: Copy, tone: 'neutral' },
+  skipped: { icon: MinusCircle, tone: 'neutral' },
+  imported: { icon: CheckCircle, tone: 'primary' },
+  error: { icon: XCircle, tone: 'error' },
 };
 
-const inputClass = 'w-full px-3 py-2 rounded-lg border border-warm-gray bg-cream/50 text-brown text-sm focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition';
-const actionClass = 'inline-flex items-center gap-1.5 px-3 py-1.5 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-xs font-medium disabled:opacity-50';
 
 const textFields = [
   { key: 'title', label: 'books.titleLabel', maxLength: undefined },
@@ -59,7 +59,7 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
   const [error, setError] = useState('');
 
   const { resolved, status } = row;
-  const { icon: StatusIcon, className: statusClass } = statusStyles[status];
+  const { icon: StatusIcon, tone: statusTone } = statusStyles[status];
   const muted = status === 'duplicate' || status === 'skipped';
   const name = resolved.title || row.input.title;
 
@@ -98,13 +98,13 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
     <ul className="space-y-1.5">
       {row.candidates.map((candidate, index) => (
         <li key={`${candidate.sourceKey}-${index}`}>
-          <button type="button" disabled={disabled || saving} onClick={() => save({ candidateIndex: index })}
-            className="w-full flex items-center gap-3 text-left px-3 py-2 rounded-lg border border-warm-gray bg-cream/50 hover:border-burgundy hover:bg-cream transition-colors text-sm text-brown disabled:opacity-50">
+          <Button disabled={disabled || saving} onClick={() => save({ candidateIndex: index })}
+            className="w-full justify-start gap-3 py-2 text-left font-normal whitespace-normal hover:border-primary">
             <span aria-hidden="true"><BookCover coverUrl={candidate.coverUrl} title="" size="sm" /></span>
             <span className="min-w-0 break-words">
               {[candidate.title, candidate.author, candidate.year].filter(Boolean).join(' — ')}
             </span>
-          </button>
+          </Button>
         </li>
       ))}
     </ul>
@@ -113,48 +113,48 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
   const details = [resolved.year, resolved.country, resolved.originalLanguage, resolved.type].filter(Boolean).join(' · ');
 
   return (
-    <li className={`p-3 sm:p-4 space-y-3 ${muted ? 'bg-warm-gray-light/40' : ''}`}>
+    <li className={`p-3 sm:p-4 space-y-3 ${muted ? 'bg-tint' : ''}`}>
       <div className="flex items-start gap-3">
-        <span className="w-7 pt-1 text-xs text-brown-light text-right flex-shrink-0">{row.position}</span>
+        <span className="w-7 pt-1 text-xs text-muted text-right shrink-0">{row.position}</span>
         <div className={muted ? 'opacity-50' : ''}>
           <BookCover key={resolved.coverUrl} coverUrl={resolved.coverUrl} title={name} size="sm" />
         </div>
         <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
           <div className="flex-1 min-w-0">
-            <p className={`font-serif font-semibold break-words ${muted ? 'text-brown-light' : 'text-brown'}`}>{name}</p>
-            <p className="text-sm text-brown-light">
+            <p className={`font-heading font-semibold break-words ${muted ? 'text-muted' : 'text-ink'}`}>{name}</p>
+            <p className="text-sm text-muted">
               {resolved.author || <span className="italic">{t('importJob.noAuthor')}</span>}
             </p>
-            {details && <p className="text-xs text-brown-light mt-0.5">{details}</p>}
+            {details && <p className="text-xs text-muted mt-0.5">{details}</p>}
             {name !== row.input.title && (
-              <p className="text-xs text-brown-light mt-0.5 italic">{t('importJob.yourEntry', { title: row.input.title })}</p>
+              <p className="text-xs text-muted mt-0.5 italic">{t('importJob.yourEntry', { title: row.input.title })}</p>
             )}
-            {status === 'duplicate' && <p className="text-xs text-brown mt-1">{t('importJob.alreadyInList')}</p>}
-            {status === 'not_found' && <p className="text-xs text-brown mt-1">{t('importJob.notFoundHint')}</p>}
-            {row.message && <p className={`text-xs mt-1 ${status === 'error' ? 'text-red-700' : 'text-brown'}`}>{row.message}</p>}
+            {status === 'duplicate' && <p className="text-xs text-ink mt-1">{t('importJob.alreadyInList')}</p>}
+            {status === 'not_found' && <p className="text-xs text-ink mt-1">{t('importJob.notFoundHint')}</p>}
+            {row.message && <p className={`text-xs mt-1 ${status === 'error' ? 'text-error' : 'text-ink'}`}>{row.message}</p>}
           </div>
-          <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 flex-shrink-0">
-            <span className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full ${statusClass}`}>
-              <StatusIcon className="w-3.5 h-3.5" aria-hidden="true" />
+          <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 shrink-0">
+            <Badge tone={statusTone}>
+              <StatusIcon aria-hidden="true" className="size-3.5" />
               {t(`importJob.status.${status}`)}
-            </span>
+            </Badge>
             {row.confidence && (
-              <span className="text-xs text-brown-light">{t(`importJob.confidence.${row.confidence}`)}</span>
+              <span className="text-xs text-muted">{t(`importJob.confidence.${row.confidence}`)}</span>
             )}
             <div className="flex gap-2">
-              <button type="button" className={actionClass} disabled={disabled}
+              <Button disabled={disabled}
                 aria-expanded={!!draft}
                 aria-label={t('importJob.editRow', { title: name })}
                 onClick={() => setDraft(draft ? null : toDraft(row))}>
-                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <Pencil aria-hidden="true" />
                 {t('importJob.edit')}
-              </button>
+              </Button>
               {status !== 'duplicate' && (
-                <button type="button" className={actionClass} disabled={disabled || saving}
+                <Button disabled={disabled || saving}
                   aria-label={t(status === 'skipped' ? 'importJob.includeRow' : 'importJob.skipRow', { title: name })}
                   onClick={() => save({ skip: status !== 'skipped' })}>
                   {status === 'skipped' ? t('importJob.include') : t('importJob.skip')}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -165,8 +165,8 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
 
       {status === 'ambiguous' && !draft && row.candidates.length > 0 && (
         <div className="sm:ml-10 space-y-1.5">
-          <p className="text-xs font-medium text-brown flex items-center gap-1">
-            <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+          <p className="text-xs font-bold text-ink flex items-center gap-1">
+            <AlertTriangle aria-hidden="true" className="text-accent" />
             {t('importJob.chooseCandidate')}
           </p>
           {candidateList}
@@ -175,58 +175,54 @@ export const ImportReviewRow = memo(function ImportReviewRow({ row, disabled, on
 
       {hasOtherMatches && !draft && (
         <details className="sm:ml-10">
-          <summary className="cursor-pointer text-xs text-brown-light hover:text-brown">{t('importJob.otherMatches')}</summary>
+          <summary className="cursor-pointer text-xs text-muted hover:text-ink">{t('importJob.otherMatches')}</summary>
           <div className="mt-1.5">{candidateList}</div>
         </details>
       )}
 
       {draft && (
-        <form onSubmit={submitEdit} className="sm:ml-10 bg-cream/50 rounded-lg border border-warm-gray p-3 space-y-3">
+        <Inset as="form" onSubmit={submitEdit} className="sm:ml-10 p-3 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {textFields.map(field => (
               <div key={field.key}>
-                <label htmlFor={`${id}-${field.key}`} className="block text-xs font-medium text-brown mb-1">{t(field.label)}</label>
-                <input
+                <Label htmlFor={`${id}-${field.key}`} className="text-xs">{t(field.label)}</Label>
+                <Input
                   id={`${id}-${field.key}`}
                   type="text"
                   value={draft[field.key]}
                   onChange={e => setDraft({ ...draft, [field.key]: e.target.value })}
                   required={field.key === 'title'}
                   maxLength={field.maxLength}
-                  className={inputClass}
                 />
               </div>
             ))}
             <div>
-              <label htmlFor={`${id}-type`} className="block text-xs font-medium text-brown mb-1">{t('books.typeLabel')}</label>
-              <select id={`${id}-type`} value={draft.type} onChange={e => setDraft({ ...draft, type: e.target.value })} className={inputClass}>
+              <Label htmlFor={`${id}-type`} className="text-xs">{t('books.typeLabel')}</Label>
+              <Select id={`${id}-type`} value={draft.type} onChange={e => setDraft({ ...draft, type: e.target.value })}>
                 <option value="">--</option>
                 {draft.type && !(BOOK_TYPES as readonly string[]).includes(draft.type) && <option value={draft.type}>{draft.type}</option>}
                 {BOOK_TYPES.map(bt => <option key={bt} value={bt}>{bt}</option>)}
-              </select>
+              </Select>
             </div>
           </div>
           <div>
-            <label htmlFor={`${id}-introduction`} className="block text-xs font-medium text-brown mb-1">{t('books.introductionLabel')}</label>
-            <textarea
+            <Label htmlFor={`${id}-introduction`} className="text-xs">{t('books.introductionLabel')}</Label>
+            <Textarea
               id={`${id}-introduction`}
               value={draft.introduction}
               onChange={e => setDraft({ ...draft, introduction: e.target.value })}
               rows={2}
-              className={`${inputClass} resize-none`}
             />
           </div>
           <div className="flex gap-2">
-            <button type="submit" disabled={disabled || saving}
-              className="px-3 py-1.5 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50">
+            <Button variant="primary" type="submit" disabled={disabled || saving}>
               {saving ? t('bookDetail.saving') : t('common.save')}
-            </button>
-            <button type="button" onClick={() => setDraft(null)}
-              className="px-3 py-1.5 text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm">
+            </Button>
+            <Button variant="quiet" onClick={() => setDraft(null)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </form>
+        </Inset>
       )}
     </li>
   );

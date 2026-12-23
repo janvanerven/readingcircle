@@ -3,27 +3,27 @@ import type { MeetPhase } from '@readingcircle/shared';
 import type { LucideIcon } from 'lucide-react';
 
 export const phaseBorderColors: Record<MeetPhase, string> = {
-  draft: 'border-l-brown-lighter',
-  voting: 'border-l-burgundy',
-  reading: 'border-l-sage',
-  completed: 'border-l-sage-light',
-  cancelled: 'border-l-warm-gray',
+  draft: 'border-l-edge',
+  voting: 'border-l-primary',
+  reading: 'border-l-accent',
+  completed: 'border-l-line',
+  cancelled: 'border-l-line',
 };
 
 export const phaseTextColors: Record<MeetPhase, string> = {
-  draft: 'text-brown',
-  voting: 'text-burgundy',
-  reading: 'text-sage-dark',
-  completed: 'text-sage-dark',
-  cancelled: 'text-brown-light',
+  draft: 'text-muted',
+  voting: 'text-primary',
+  reading: 'text-primary',
+  completed: 'text-muted',
+  cancelled: 'text-muted',
 };
 
 export const phaseDotColors: Record<MeetPhase, string> = {
-  draft: 'bg-brown-lighter',
-  voting: 'bg-burgundy',
-  reading: 'bg-sage',
-  completed: 'bg-sage-light',
-  cancelled: 'bg-warm-gray',
+  draft: 'bg-edge',
+  voting: 'bg-primary',
+  reading: 'bg-accent',
+  completed: 'bg-muted',
+  cancelled: 'bg-line',
 };
 
 export const phaseIcons: Record<MeetPhase, LucideIcon> = {

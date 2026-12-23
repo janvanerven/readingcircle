@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Globe } from 'lucide-react';
+import { Button } from '@/components/ui';
 
 export function LanguageToggle() {
   const { i18n } = useTranslation();
@@ -11,13 +12,14 @@ export function LanguageToggle() {
   };
 
   return (
-    <button
+    <Button
+      variant="quiet"
       onClick={toggle}
-      className="inline-flex items-center gap-1.5 text-xs text-brown-light hover:text-burgundy transition-colors"
+      className="text-muted"
       title={i18n.language === 'nl' ? 'Switch to English' : 'Schakel naar Nederlands'}
     >
-      <Globe className="w-3.5 h-3.5" />
+      <Globe />
       {i18n.language === 'nl' ? 'English' : 'Nederlands'}
-    </button>
+    </Button>
   );
 }

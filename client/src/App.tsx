@@ -16,6 +16,7 @@ import { MemberProfilePage } from '@/pages/MemberProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
+import { Loading } from '@/components/ui';
 
 /** Where to go once logged in: the page that sent the visitor to /login (e.g. a link in an email), or home. */
 function AfterLogin() {
@@ -30,8 +31,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream">
-        <div className="text-brown-light animate-pulse font-serif text-xl">{t('common.loading')}</div>
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <Loading>{t('common.loading')}</Loading>
       </div>
     );
   }
@@ -48,8 +49,8 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream">
-        <div className="text-brown-light animate-pulse font-serif text-xl">{t('common.loading')}</div>
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <Loading>{t('common.loading')}</Loading>
       </div>
     );
   }
