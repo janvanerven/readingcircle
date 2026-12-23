@@ -46,7 +46,9 @@ export function HostScene({ place, season, className, children }: { place: Place
     <section className={cn('ct-scene rc-host rounded-card border border-line', className)} data-location={place} data-season={season}>
       <div className="rc-host__words">{children}</div>
       <div className="ct-scene__art rc-host__art" aria-hidden="true">
-        <img src="/canal-town/characters/art/agnes-reading.webp" alt="" width={278} height={734} />
+        <span className="rc-host__figure">
+          <img src="/canal-town/characters/art/agnes-reading.webp" alt="" width={278} height={734} />
+        </span>
       </div>
     </section>
   );
