@@ -121,7 +121,6 @@ export function StatsPage() {
         <div className="pb-2">
           <PageTitle>{t('stats.title')}</PageTitle>
           <p className="text-muted mt-2">{t('stats.intro')}</p>
-          <p className="text-ink mt-3 italic">{t('stats.ilseSays')}</p>
         </div>
       </div>
 

@@ -30,7 +30,6 @@ export function HelpPage() {
         <div className="pb-2">
           <PageTitle>{t('help.title')}</PageTitle>
           <p className="text-muted mt-2">{t('help.intro')}</p>
-          <p className="text-ink mt-3 italic">{t('help.teunSays')}</p>
         </div>
       </div>
 
