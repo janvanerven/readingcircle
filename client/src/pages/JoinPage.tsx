@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { useAuth, type AuthUser } from '@/lib/auth';
 import { BookOpen } from 'lucide-react';
 import { PASSWORD_REQUIREMENTS } from '@readingcircle/shared';
 import { useTranslation } from 'react-i18next';
@@ -47,7 +47,7 @@ export function JoinPage() {
 
     setSubmitting(true);
     try {
-      const data = await api<{ accessToken: string; user: { id: string; username: string; isAdmin: boolean; isTemporary: boolean; locale: string } }>('/auth/register', {
+      const data = await api<{ accessToken: string; user: AuthUser }>('/auth/register', {
         method: 'POST',
         body: JSON.stringify({ token, username, password, locale: i18n.language.startsWith('nl') ? 'nl' : 'en' }),
       });

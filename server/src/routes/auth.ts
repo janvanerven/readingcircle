@@ -1,5 +1,4 @@
 import { Router, Request, Response, NextFunction, CookieOptions } from 'express';
-import { randomUUID } from 'crypto';
 import { rateLimit } from 'express-rate-limit';
 import {
   createPasswordReset, login, refreshAccessToken, registerWithInvitation, setupAccount, signAccessToken, toSessionUser,
@@ -8,9 +7,8 @@ import {
 import { authenticate, requireSetupComplete } from '../middleware/auth';
 import { APP_USES_HTTPS } from '../config';
 import { db, schema, sqlite } from '../db';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
-import { generateMagicLinkToken } from '../utils/tokens';
 import { isValidUsername, isValidEmail, isNonEmptyString } from '../utils/validation';
 import { AppError } from '../middleware/error';
 import { isSmtpConfigured, sendPasswordResetEmail } from '../services/email';

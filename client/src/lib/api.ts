@@ -40,10 +40,8 @@ async function refreshToken(): Promise<string | null> {
   return refreshPromise;
 }
 
-export async function api<T = unknown>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+/** Sends a request as the logged-in user, renewing the session once if it has run out. */
+async function send(path: string, options: RequestInit = {}): Promise<Response> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> || {}),
@@ -80,11 +78,25 @@ export async function api<T = unknown>(
     throw new ApiError(res.status, body.error || 'Request failed', body.code);
   }
 
+  return res;
+}
+
+export async function api<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const res = await send(path, options);
+
   if (res.status === 204 || res.headers.get('content-length') === '0') {
     return undefined as T;
   }
 
   return res.json();
+}
+
+/** Fetches a file from the API, for saving with downloadBlob. */
+export async function apiBlob(path: string): Promise<Blob> {
+  return (await send(path)).blob();
 }
 
 export class ApiError extends Error {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, ArrowLeft, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,17 @@ export function ForgotPasswordPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  // Unknown until the server answers; the form shows meanwhile, as it does if the question fails
+  const [emailEnabled, setEmailEnabled] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/config')
+      .then(res => (res.ok ? res.json() : null))
+      .then(config => { if (!cancelled && config?.emailEnabled === false) setEmailEnabled(false); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +55,14 @@ export function ForgotPasswordPage() {
         <div className="bg-white rounded-xl border border-warm-gray p-8 space-y-6">
           <h2 className="text-xl font-serif font-semibold text-brown text-center">{t('auth.forgot.resetPassword')}</h2>
 
-          {submitted ? (
+          {!emailEnabled ? (
+            <div className="space-y-4">
+              <p className="text-sm text-brown text-center">{t('auth.forgot.noEmail')}</p>
+              <Link to="/login" className="flex items-center gap-1 text-sm text-burgundy hover:text-burgundy-light justify-center">
+                <ArrowLeft className="w-4 h-4" /> {t('auth.forgot.backToLogin')}
+              </Link>
+            </div>
+          ) : submitted ? (
             <div className="space-y-4">
               <div className="bg-sage/10 border border-sage/30 px-4 py-3 rounded-lg text-sm text-sage-dark flex items-start gap-2">
                 <Mail className="w-4 h-4 mt-0.5 flex-shrink-0" />

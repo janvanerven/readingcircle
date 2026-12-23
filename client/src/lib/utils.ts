@@ -48,3 +48,19 @@ function pad(n: number): string {
 export function toLocalDateTimeInput(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/** Offers a file for saving, as if the user had clicked a download link. */
+export function downloadBlob(content: Blob | string, filename: string, type = 'application/octet-stream') {
+  const blob = typeof content === 'string' ? new Blob([content], { type }) : content;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Today's date as YYYY-MM-DD, for file names. */
+export function todayStamp(): string {
+  return new Date().toISOString().slice(0, 10);
+}
