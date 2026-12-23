@@ -8,7 +8,7 @@ import { db, schema, sqlite } from '../db';
 import { eq, and, sql } from 'drizzle-orm';
 import { hashPassword, verifyPassword, validatePassword } from '../utils/password';
 import { generateMagicLinkToken } from '../utils/tokens';
-import { isValidUsername, isValidEmail } from '../utils/validation';
+import { isValidUsername, isValidEmail, isNonEmptyString } from '../utils/validation';
 import { AppError } from '../middleware/error';
 import { sendPasswordResetEmail } from '../services/email';
 import { REFRESH_SESSION_TTL_MS, createSession, revokeSession, revokeUserSessions } from '../services/sessions';
@@ -49,7 +49,7 @@ const refreshLimiter = rateLimit({
 authRoutes.post('/login', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { username, password } = req.body;
-    if (!username || !password) {
+    if (!isNonEmptyString(username) || !isNonEmptyString(password)) {
       res.status(400).json({ error: 'Username and password are required' });
       return;
     }
@@ -85,7 +85,7 @@ authRoutes.post('/setup', authLimiter, authenticate, async (req: Request, res: R
       return;
     }
     const { username, password, email } = req.body;
-    if (!username || !password || !email) {
+    if (!isNonEmptyString(username) || !isNonEmptyString(password) || !isNonEmptyString(email)) {
       res.status(400).json({ error: 'Username, password, and email are required' });
       return;
     }
@@ -109,7 +109,7 @@ authRoutes.get('/invitation/:token', async (req: Request, res: Response, next: N
 authRoutes.post('/register', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { token, username, password, locale } = req.body;
-    if (!token || !username || !password) {
+    if (!isNonEmptyString(token) || !isNonEmptyString(username) || !isNonEmptyString(password)) {
       res.status(400).json({ error: 'Token, username, and password are required' });
       return;
     }
@@ -137,7 +137,7 @@ authRoutes.get('/me', authenticate, (req: Request, res: Response) => {
 authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { newUsername: rawUsername, currentPassword } = req.body;
-    if (!rawUsername || !currentPassword) {
+    if (!isNonEmptyString(rawUsername) || !isNonEmptyString(currentPassword)) {
       res.status(400).json({ error: 'New username and current password are required' });
       return;
     }
@@ -189,7 +189,7 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
 authRoutes.patch('/password', authenticate, requireSetupComplete, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
+    if (!isNonEmptyString(currentPassword) || !isNonEmptyString(newPassword)) {
       res.status(400).json({ error: 'Current password and new password are required' });
       return;
     }
@@ -254,7 +254,7 @@ authRoutes.patch('/locale', authenticate, requireSetupComplete, async (req: Requ
 authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { email } = req.body;
-    if (!email || !isValidEmail(email)) {
+    if (!isNonEmptyString(email) || !isValidEmail(email)) {
       // Always return 200 to prevent enumeration
       res.json({ ok: true });
       return;
@@ -303,7 +303,7 @@ authRoutes.post('/forgot-password', authLimiter, async (req: Request, res: Respo
 authRoutes.post('/reset-password', authLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { token, password } = req.body;
-    if (!token || !password) {
+    if (!isNonEmptyString(token) || !isNonEmptyString(password)) {
       res.status(400).json({ error: 'Token and password are required' });
       return;
     }

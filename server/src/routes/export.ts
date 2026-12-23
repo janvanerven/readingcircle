@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema } from '../db';
-import { eq, sql } from 'drizzle-orm';
+import { eq, ne, sql } from 'drizzle-orm';
 
 export const exportRoutes = Router();
 
@@ -104,6 +104,7 @@ exportRoutes.get('/', (_req: Request, res: Response, next: NextFunction) => {
       .select({ meetId: schema.meetTop5.meetId })
       .from(schema.meetTop5)
       .leftJoin(schema.meets, eq(schema.meetTop5.meetId, schema.meets.id))
+      .where(ne(schema.meets.phase, 'cancelled'))
       .orderBy(sql`${schema.meets.createdAt} DESC`)
       .limit(1)
       .get();

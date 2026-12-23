@@ -33,6 +33,36 @@ describe('book permissions', () => {
   });
 });
 
+describe('adding and editing', () => {
+  it('refuses a second copy of a book', async () => {
+    const first = await call(app, 'post', '/api/books', ann).send({ title: 'Beloved', author: 'Toni Morrison' });
+    expect(first.status).toBe(201);
+    expect(first.body).toMatchObject({ isRead: false, candidateCount: 0 });
+    expect((await call(app, 'post', '/api/books', bob).send({ title: ' beloved', author: 'TONI  MORRISON' })).status).toBe(409);
+
+    const other = await call(app, 'post', '/api/books', ann).send({ title: 'Jazz', author: 'Toni Morrison' });
+    const url = `/api/books/${other.body.id}`;
+    expect((await call(app, 'put', url, ann).send({ title: 'Beloved' })).status).toBe(409);
+    // Saving a book under its own name is not a duplicate
+    expect((await call(app, 'put', url, ann).send({ title: 'Jazz', author: 'Toni Morrison', year: '1992' })).status).toBe(200);
+  });
+
+  it('cleans up edited fields like new ones', async () => {
+    const created = await call(app, 'post', '/api/books', ann).send({ title: 'Sula', author: 'Toni Morrison', introduction: 'Intro' });
+    const url = `/api/books/${created.body.id}`;
+    expect((await call(app, 'put', url, ann).send({ title: '  Sula (1973)  ', introduction: '' })).status).toBe(200);
+    expect((await call(app, 'get', url, ann)).body)
+      .toMatchObject({ title: 'Sula (1973)', introduction: null, isRead: false, candidateCount: 0 });
+  });
+
+  it('refuses a comment that is not text', async () => {
+    const created = await call(app, 'post', '/api/books', ann).send({ title: 'Tar Baby', author: 'Toni Morrison' });
+    const url = `/api/books/${created.body.id}/comments`;
+    expect((await call(app, 'post', url, ann).send({ content: 5 })).status).toBe(400);
+    expect((await call(app, 'post', url, ann).send({ content: ' Good. ' })).body.content).toBe('Good.');
+  });
+});
+
 describe('bulk import', () => {
   const rows = [
     { title: 'Emma', author: 'Jane Austen' },
@@ -52,6 +82,7 @@ describe('bulk import', () => {
 
     const second = await call(app, 'post', '/api/books/import', adminToken).send({ books: rows });
     expect(second.body).toMatchObject({ imported: 0, skipped: 3 });
-    expect((await call(app, 'get', '/api/books', adminToken)).body).toHaveLength(2);
+    const titles = ((await call(app, 'get', '/api/books', adminToken)).body as { title: string }[]).map(b => b.title);
+    expect(titles.filter(title => ['Emma', 'Ulysses'].includes(title))).toHaveLength(2);
   });
 });

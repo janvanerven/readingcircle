@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { Calendar, Plus, MapPin } from 'lucide-react';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, meetLabel } from '@/lib/utils';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, MeetPhase } from '@readingcircle/shared';
 
@@ -145,7 +145,7 @@ export function MeetsPage() {
                   className={`bg-white rounded-xl border border-warm-gray border-l-4 ${phaseBorderColors[meet.phase as MeetPhase]} p-5 hover:shadow-sm transition-all block`}
                 >
                   <div className="min-w-0">
-                    <h3 className="font-medium text-brown">{meet.label}</h3>
+                    <h3 className="font-medium text-brown">{meetLabel(meet)}</h3>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-sm text-brown-light">
                       <span>{t('meets.host', { name: meet.hostUsername })}</span>
                       {meet.location && (

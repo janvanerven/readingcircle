@@ -88,6 +88,7 @@ export function AdminPage() {
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
+  const [inviteEmailFailed, setInviteEmailFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const inviteUrlRef = useRef<HTMLInputElement>(null);
 
@@ -159,11 +160,12 @@ export function AdminPage() {
     setInviteUrl('');
     setCopied(false);
     try {
-      const data = await api<{ inviteUrl?: string } | undefined>('/invitations', {
+      const data = await api<{ inviteUrl?: string; emailFailed?: boolean } | undefined>('/invitations', {
         method: 'POST',
         body: JSON.stringify({ email: inviteEmail }),
       });
       setInviteUrl(data?.inviteUrl ?? '');
+      setInviteEmailFailed(!!data?.emailFailed);
       setInviteEmail('');
       setShowInvite(false);
       loadMembers();
@@ -649,7 +651,9 @@ export function AdminPage() {
 
         {inviteUrl && (
           <div className="bg-cream/50 rounded-lg border border-warm-gray p-4 space-y-2">
-            <p className="text-sm text-brown">{t('admin.inviteLinkNote')}</p>
+            <p className="text-sm text-brown" role={inviteEmailFailed ? 'alert' : undefined}>
+              {inviteEmailFailed ? t('admin.inviteEmailFailedNote') : t('admin.inviteLinkNote')}
+            </p>
             <div className="flex gap-3">
               <input ref={inviteUrlRef} type="text" readOnly value={inviteUrl} onFocus={e => e.target.select()}
                 aria-label={t('admin.inviteLink')}
@@ -744,7 +748,7 @@ export function AdminPage() {
                   </div>
                 </div>
                 <span className={`text-xs px-2.5 py-1 rounded-full ${inv.used ? 'bg-sage/20 text-sage-dark' : 'bg-warm-gray text-brown-light'}`}>
-                  {inv.used ? t('admin.accepted') : t('admin.pending')}
+                  {inv.used ? t('admin.accepted') : new Date(inv.expiresAt) < new Date() ? t('admin.expired') : t('admin.pending')}
                 </span>
               </div>
             ))}

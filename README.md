@@ -36,6 +36,7 @@ A self-hosted book club web application for managing book selections, meetings, 
 | `NODE_ENV` | No | `production` (set by the Docker image) | Set to `development` for local development. Any other value requires `JWT_SECRET` and `JWT_REFRESH_SECRET` to be set. |
 | `TRUST_PROXY` | No | `loopback` | Express trust-proxy setting. Set to `1` when running behind a single reverse proxy such as Traefik or nginx in Docker, so rate limiting sees real client IPs. |
 | `APP_URL` | No | `http://localhost:3000` | Public URL of the application (used in emails). Its scheme matters: with `https://` the login cookie is HTTPS-only and HSTS is on; with `http://` these are off so the app works on a plain-HTTP LAN. Always set it to your `https://` address when serving over HTTPS. |
+| `APP_TIMEZONE` | No | server time zone (UTC in the Docker image) | Time zone for dates in emails, for example `Europe/Amsterdam`. In the browser every member sees dates in their own time zone. |
 | `SMTP_HOST` | No | — | SMTP server hostname for sending invitation emails. |
 | `SMTP_PORT` | No | `587` | SMTP server port. |
 | `SMTP_SECURE` | No | `false` | Set to `true` for port 465 (SSL), `false` for STARTTLS. |
@@ -43,7 +44,7 @@ A self-hosted book club web application for managing book selections, meetings, 
 | `SMTP_PASS` | No | — | SMTP authentication password. |
 | `SMTP_FROM` | No | — | Sender email address for outgoing emails. |
 
-> **Note:** If SMTP is not configured, the admin page shows a copyable invite link after creating an invitation.
+> **Note:** If SMTP is not configured, or the mail server refuses an invitation, the admin page shows a copyable invite link after creating the invitation.
 
 ## Quick Start with Docker
 

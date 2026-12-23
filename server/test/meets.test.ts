@@ -186,3 +186,86 @@ describe('completed meets', () => {
     expect((await call(app, 'delete', `${meet.url}/date-options/${dateId}`, host)).status).toBe(400);
   });
 });
+
+describe('dates', () => {
+  it('drops the chosen date when its option is removed', async () => {
+    const meet = await createMeet();
+    const dateId = await meet.addDate('2027-04-01T19:00');
+    await call(app, 'post', `${meet.url}/date-options/select`, host).send({ dateOptionId: dateId });
+    expect((await meet.get()).selectedDate).toBe('2027-04-01T19:00');
+
+    expect((await call(app, 'delete', `${meet.url}/date-options/${dateId}`, host)).status).toBe(200);
+    expect(await meet.get()).toMatchObject({ selectedDate: null, dateOptions: [] });
+  });
+
+  it('accepts only ISO dates as options', async () => {
+    const meet = await createMeet();
+    const res = await call(app, 'post', `${meet.url}/date-options`, host).send({ dateTime: 'March 7, 2027' });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('malformed requests', () => {
+  it('are refused instead of crashing', async () => {
+    const meet = await createMeet();
+    const candidateId = await meet.addCandidate(books[0]!);
+    const requests = [
+      call(app, 'post', '/api/meets', host).send({ location: { a: 1 } }),
+      call(app, 'put', meet.url, host).send({ description: 5 }),
+      call(app, 'put', meet.url, host).send({ hostId: ['x'] }),
+      call(app, 'post', `${meet.url}/candidates`, host).send({ bookId: { a: 1 } }),
+      call(app, 'post', `${meet.url}/candidates`, host).send({ bookId: books[1], motivation: 5 }),
+      call(app, 'post', `${meet.url}/date-options/select`, host).send({ dateOptionId: ['x'] }),
+    ];
+    for (const res of await Promise.all(requests)) expect(res.status).toBe(400);
+
+    await meet.addCandidate(books[1]!);
+    await meet.phase('voting');
+    expect((await call(app, 'post', `${meet.url}/votes`, host).send({ votes: [null] })).status).toBe(400);
+    expect((await call(app, 'put', `${meet.url}/date-votes`, host).send({ votes: [null] })).status).toBe(400);
+    expect((await meet.vote(host, [{ candidateId, points: 15 }])).status).toBe(200);
+  });
+});
+
+describe('top 5', () => {
+  async function readingMeet(bookId: string) {
+    const meet = await createMeet();
+    await meet.addCandidate(bookId);
+    await meet.select(bookId);
+    await call(app, 'put', meet.url, host).send({ selectedDate: '2027-05-01T19:00' });
+    expect((await meet.phase('reading')).status).toBe(200);
+    return meet;
+  }
+  const top5 = (meet: { url: string }, bookId: string) =>
+    call(app, 'post', `${meet.url}/top5`, member).send({ entries: [{ bookId, rank: 1 }] });
+
+  it('leaves out lists handed in for a meet that was cancelled afterwards', async () => {
+    const kept = await readingMeet(books[0]!);
+    expect((await top5(kept, books[0]!)).status).toBe(200);
+    const cancelled = await readingMeet(books[1]!);
+    expect((await top5(cancelled, books[1]!)).status).toBe(200);
+
+    let ranking = (await call(app, 'get', '/api/meets/top5/aggregate', member)).body as { bookId: string }[];
+    expect(ranking.map(r => r.bookId).sort()).toEqual([books[0], books[1]].sort());
+
+    await cancelled.phase('cancelled');
+    ranking = (await call(app, 'get', '/api/meets/top5/aggregate', member)).body;
+    expect(ranking.map(r => r.bookId)).toEqual([books[0]]);
+    const latest = (await call(app, 'get', '/api/meets/top5/latest', member)).body;
+    expect(latest).toMatchObject({ meetId: kept.url.split('/').pop(), hostUsername: 'host' });
+  });
+
+  it('keeps a ranked book from being deleted, even when its own meet is gone', async () => {
+    // A book no other test has used as a candidate
+    const bookId = (await call(app, 'post', '/api/books', admin).send({ title: 'D', author: 'X' })).body.id as string;
+    const other = await readingMeet(books[0]!);
+    const own = await readingMeet(bookId);
+    expect((await top5(other, bookId)).status).toBe(200);
+    await own.phase('cancelled');
+    expect((await call(app, 'delete', own.url, host)).status).toBe(200);
+
+    const res = await call(app, 'delete', `/api/books/${bookId}`, admin);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Top 5/);
+  });
+});

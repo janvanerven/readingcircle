@@ -2,10 +2,10 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import { authenticate, requireSetupComplete, requireAdmin } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
-import { eq, and, sql, inArray } from 'drizzle-orm';
+import { eq, ne, and, sql, inArray } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
 import { VOTING_POINTS_TOTAL, type AvailabilityStatus } from '@readingcircle/shared';
-import { isValidAvailability, isValidIsoDate } from '../utils/validation';
+import { isNonEmptyString, isValidAvailability, isValidIsoDate } from '../utils/validation';
 import { sendVotingOpenedEmail, sendBookSelectedEmail } from '../services/email';
 
 export const meetRoutes = Router();
@@ -15,6 +15,14 @@ meetRoutes.use(requireSetupComplete);
 
 function isHostOrAdmin(meet: { hostId: string }, userId: string, isAdmin: boolean): boolean {
   return meet.hostId === userId || isAdmin;
+}
+
+// Request bodies are untyped JSON: anything but text, null or nothing is a client error
+function optionalText(value: unknown, name: string, maxLength: number): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== 'string') throw new AppError(400, `${name} must be text`);
+  if (value.length > maxLength) throw new AppError(400, `${name} must be under ${maxLength} characters`);
+  return value;
 }
 
 function getMeetLabel(hostUsername: string, selectedBookTitle: string | null): string {
@@ -89,6 +97,8 @@ meetRoutes.get('/top5/latest', (_req: Request, res: Response, next: NextFunction
       .leftJoin(schema.meets, eq(schema.meetTop5.meetId, schema.meets.id))
       .leftJoin(schema.users, eq(schema.meets.hostId, schema.users.id))
       .leftJoin(schema.books, eq(schema.meets.selectedBookId, schema.books.id))
+      // Lists handed in for a meet that was cancelled afterwards don't count
+      .where(ne(schema.meets.phase, 'cancelled'))
       .orderBy(sql`${schema.meets.createdAt} DESC`)
       .limit(1)
       .get();
@@ -135,6 +145,8 @@ meetRoutes.get('/top5/latest', (_req: Request, res: Response, next: NextFunction
     res.json({
       meetId: latestMeetWithTop5.meetId,
       meetLabel,
+      hostUsername: latestMeetWithTop5.hostUsername,
+      selectedBookTitle: latestMeetWithTop5.selectedBookTitle,
       userTop5s,
     });
   } catch (err) {
@@ -155,7 +167,10 @@ meetRoutes.get('/top5/aggregate', (_req: Request, res: Response, next: NextFunct
         rank: schema.meetTop5.rank,
       })
       .from(schema.meetTop5)
+      .innerJoin(schema.meets, eq(schema.meetTop5.meetId, schema.meets.id))
       .leftJoin(schema.books, eq(schema.meetTop5.bookId, schema.books.id))
+      // Lists handed in for a meet that was cancelled afterwards don't count
+      .where(ne(schema.meets.phase, 'cancelled'))
       .all();
 
     const aggregation = new Map<string, { bookTitle: string; bookAuthor: string; bookCoverUrl: string | null; totalPoints: number; appearances: number }>();
@@ -382,9 +397,8 @@ meetRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
 // Create a meet
 meetRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { location, description } = req.body;
-    if (location && location.length > 500) throw new AppError(400, 'Location must be under 500 characters');
-    if (description && description.length > 2000) throw new AppError(400, 'Description must be under 2000 characters');
+    const location = optionalText(req.body.location, 'Location', 500);
+    const description = optionalText(req.body.description, 'Description', 2000);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -428,7 +442,7 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(403, 'Only the host or an admin can update this meet');
     }
 
-    const { hostId, location, description, selectedDate } = req.body;
+    const { hostId, selectedDate } = req.body;
     // The book is only chosen through candidates/select or candidates/resolve-tie
     if (req.body.selectedBookId !== undefined) {
       throw new AppError(400, 'Use the candidate selection to choose a book');
@@ -441,15 +455,12 @@ meetRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(400, 'A meet in the reading phase must keep a date');
     }
     // B6: Input validation
-    if (location !== undefined && typeof location === 'string' && location.length > 500) {
-      throw new AppError(400, 'Location must be under 500 characters');
-    }
-    if (description !== undefined && typeof description === 'string' && description.length > 2000) {
-      throw new AppError(400, 'Description must be under 2000 characters');
-    }
+    const location = optionalText(req.body.location, 'Location', 500);
+    const description = optionalText(req.body.description, 'Description', 2000);
     const now = new Date().toISOString();
 
     if (hostId !== undefined) {
+      if (!isNonEmptyString(hostId)) throw new AppError(400, 'Invalid host user');
       const hostUser = db.select({ id: schema.users.id }).from(schema.users)
         .where(and(eq(schema.users.id, hostId), eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`)).get();
       if (!hostUser) throw new AppError(400, 'Invalid host user');
@@ -560,7 +571,6 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
     if (result.announceVoting) {
       const host = db.select({ username: schema.users.username })
         .from(schema.users).where(eq(schema.users.id, result.meet.hostId)).get();
-      const meetLabel = getMeetLabel(host?.username || 'Unknown', null);
       const candidates = db.select({ title: schema.books.title, author: schema.books.author })
         .from(schema.meetCandidates)
         .leftJoin(schema.books, eq(schema.meetCandidates.bookId, schema.books.id))
@@ -569,7 +579,7 @@ meetRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
         .map(c => ({ title: c.title!, author: c.author! }));
 
       for (const r of recipients) {
-        sendVotingOpenedEmail(r.email, meetLabel, meetId, candidates, r.locale)
+        sendVotingOpenedEmail(r.email, host?.username || 'Unknown', meetId, candidates, r.locale)
           .catch(err => console.error('Failed to send voting notification to', r.email, err));
       }
     } else if (result.phase === 'reading') {
@@ -634,12 +644,17 @@ meetRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: Nex
     // B3: Wrap import in transaction
     const importMeets = sqlite.transaction(() => {
       for (let i = 0; i < rows.length; i++) {
-        const row = rows[i]!;
+        const row = rows[i] ?? ({} as Partial<(typeof rows)[number]>);
         const rowNum = i + 1;
 
         const seq = Number(row.sequence);
         if (!Number.isInteger(seq) || seq < 1) {
           errors.push({ row: rowNum, error: `Invalid sequence: ${row.sequence}` });
+          continue;
+        }
+
+        if (!isNonEmptyString(row.host) || !isNonEmptyString(row.book)) {
+          errors.push({ row: rowNum, error: 'Host and book are required' });
           continue;
         }
 
@@ -722,12 +737,10 @@ meetRoutes.post('/:id/candidates', (req: Request, res: Response, next: NextFunct
       throw new AppError(403, 'Only the host or an admin can add candidates');
     }
 
-    const { bookId, motivation } = req.body;
-    if (!bookId) throw new AppError(400, 'bookId is required');
+    const { bookId } = req.body;
+    if (!isNonEmptyString(bookId)) throw new AppError(400, 'bookId is required');
     // B6: Validate motivation length
-    if (motivation && typeof motivation === 'string' && motivation.length > 2000) {
-      throw new AppError(400, 'Motivation must be under 2000 characters');
-    }
+    const motivation = optionalText(req.body.motivation, 'Motivation', 2000);
 
     const book = db.select().from(schema.books).where(eq(schema.books.id, bookId)).get();
     if (!book) throw new AppError(404, 'Book not found');
@@ -898,6 +911,9 @@ meetRoutes.post('/:id/votes', (req: Request, res: Response, next: NextFunction) 
 
     // Validate each vote has a non-negative integer for points
     for (const vote of votes) {
+      if (!vote || typeof vote !== 'object' || !isNonEmptyString(vote.candidateId)) {
+        throw new AppError(400, 'Each vote requires a candidateId');
+      }
       if (!Number.isInteger(vote.points) || vote.points < 0) {
         throw new AppError(400, 'Each vote must have a non-negative integer for points');
       }
@@ -1023,7 +1039,7 @@ meetRoutes.post('/:id/candidates/resolve-tie', (req: Request, res: Response, nex
     if (!meet.votingPointsRevealed) throw new AppError(400, 'Scores must be revealed before resolving a tie');
 
     const { bookId } = req.body;
-    if (!bookId) throw new AppError(400, 'bookId is required');
+    if (!isNonEmptyString(bookId)) throw new AppError(400, 'bookId is required');
 
     // Validate bookId is a candidate in this meet
     const candidate = db.select().from(schema.meetCandidates)
@@ -1066,7 +1082,7 @@ meetRoutes.post('/:id/date-options', (req: Request, res: Response, next: NextFun
     const { dateTime } = req.body;
     if (!dateTime) throw new AppError(400, 'dateTime is required');
     // B6: Validate dateTime
-    if (typeof dateTime !== 'string' || dateTime.length > 50 || isNaN(Date.parse(dateTime))) {
+    if (!isValidIsoDate(dateTime)) {
       throw new AppError(400, 'Invalid date/time value');
     }
 
@@ -1094,10 +1110,21 @@ meetRoutes.delete('/:id/date-options/:optionId', (req: Request, res: Response, n
     }
 
     // A3: Scope delete to this meet to prevent IDOR
-    db.delete(schema.meetDateOptions).where(and(
+    const optionFilter = and(
       eq(schema.meetDateOptions.id, req.params.optionId as string),
       eq(schema.meetDateOptions.meetId, req.params.id as string),
-    )).run();
+    );
+    const option = db.select({ dateTime: schema.meetDateOptions.dateTime })
+      .from(schema.meetDateOptions).where(optionFilter).get();
+    db.delete(schema.meetDateOptions).where(optionFilter).run();
+
+    // The chosen date goes with its option, or the meet would keep a date nobody can change
+    if (option && option.dateTime === meet.selectedDate) {
+      db.update(schema.meets)
+        .set({ selectedDate: null, updatedAt: new Date().toISOString() })
+        .where(eq(schema.meets.id, req.params.id as string))
+        .run();
+    }
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -1115,6 +1142,9 @@ meetRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
     if (!votes || !Array.isArray(votes)) throw new AppError(400, 'votes array is required');
 
     for (const vote of votes) {
+      if (!vote || typeof vote !== 'object' || !isNonEmptyString(vote.dateOptionId)) {
+        throw new AppError(400, 'Each vote requires a dateOptionId');
+      }
       if (!isValidAvailability(vote.availability)) {
         throw new AppError(400, 'Invalid availability value. Must be: available, not_available, maybe, or no_response');
       }
@@ -1181,7 +1211,7 @@ meetRoutes.post('/:id/date-options/select', (req: Request, res: Response, next: 
     }
 
     const { dateOptionId } = req.body;
-    if (!dateOptionId) throw new AppError(400, 'dateOptionId is required');
+    if (!isNonEmptyString(dateOptionId)) throw new AppError(400, 'dateOptionId is required');
 
     // A3: Scope lookup to this meet to prevent IDOR
     const option = db.select().from(schema.meetDateOptions).where(and(

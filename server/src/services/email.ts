@@ -1,5 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
-import { APP_URL } from '../config';
+import { APP_URL, APP_TIMEZONE } from '../config';
 
 function escapeHtml(str: string): string {
   return str
@@ -65,6 +65,7 @@ const emailStrings: Record<string, Record<string, string>> = {
     resetExpiry: "This link expires in 1 hour. If you didn't request this, you can safely ignore this email.<br>If the button doesn't work, copy and paste this URL:",
     // Voting
     votingSubject: 'Voting is open: {{label}}',
+    votingMeetLabel: 'the meet hosted by {{host}}',
     votingOpen: 'Voting is now open for <strong>{{label}}</strong>!',
     votingCandidates: 'The candidates are:',
     votingCta: 'Head over to the meet page to cast your votes.',
@@ -94,6 +95,7 @@ const emailStrings: Record<string, Record<string, string>> = {
     resetExpiry: 'Deze link verloopt na 1 uur. Als je dit niet hebt aangevraagd, kun je deze e-mail veilig negeren.<br>Als de knop niet werkt, kopieer en plak deze URL:',
     // Voting
     votingSubject: 'Stemmen geopend: {{label}}',
+    votingMeetLabel: 'de bijeenkomst bij {{host}}',
     votingOpen: 'Het stemmen is geopend voor <strong>{{label}}</strong>!',
     votingCandidates: 'De kandidaten zijn:',
     votingCta: 'Ga naar de bijeenkomstpagina om je stem uit te brengen.',
@@ -119,6 +121,22 @@ function t(locale: string, key: string, vars?: Record<string, string>): string {
     }
   }
   return text;
+}
+
+/** A stored meet date as people read it, e.g. "Saturday 7 March 2026 at 19:30 CET". */
+export function formatMeetDate(isoString: string, locale: string): string {
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return isoString;
+  return new Intl.DateTimeFormat(locale === 'nl' ? 'nl-NL' : 'en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: APP_TIMEZONE,
+    timeZoneName: 'short',
+  }).format(date);
 }
 
 export async function sendInvitationEmail(email: string, token: string, inviterName: string, locale = 'en'): Promise<void> {
@@ -208,13 +226,14 @@ export async function sendPasswordResetEmail(email: string, token: string, local
 
 export async function sendVotingOpenedEmail(
   email: string,
-  meetLabel: string,
+  hostUsername: string,
   meetId: string,
   candidates: { title: string; author: string }[],
   locale = 'en',
 ): Promise<void> {
   const meetUrl = `${APP_URL}/meets/${meetId}`;
-  const safeMeetLabel = escapeHtml(meetLabel);
+  const meetLabel = t(locale, 'votingMeetLabel', { host: hostUsername });
+  const safeMeetLabel = t(locale, 'votingMeetLabel', { host: escapeHtml(hostUsername) });
   const byWord = t(locale, 'by');
 
   const candidateList = candidates
@@ -278,7 +297,7 @@ export async function sendBookSelectedEmail(
   const byWord = t(locale, 'by');
 
   const dateInfo = meetDate
-    ? `<p style="color: #4A3728; font-size: 16px; line-height: 1.6;">${t(locale, 'bookSelectedDate', { date: escapeHtml(meetDate) })}</p>`
+    ? `<p style="color: #4A3728; font-size: 16px; line-height: 1.6;">${t(locale, 'bookSelectedDate', { date: escapeHtml(formatMeetDate(meetDate, locale)) })}</p>`
     : '';
 
   const html = `

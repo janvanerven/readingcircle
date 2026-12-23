@@ -115,3 +115,20 @@ describe('invitations', () => {
     expect((await invite(app, token, 'ann@example.com')).status).toBe(409);
   });
 });
+
+describe('malformed requests', () => {
+  it('are refused instead of crashing', async () => {
+    const requests = [
+      call(app, 'post', '/api/auth/login').send({ username: 'admin', password: { a: 1 } }),
+      call(app, 'post', '/api/auth/login').send({ username: ['admin'], password: 'x' }),
+      call(app, 'post', '/api/auth/register').send({ token: 5, username: 'x', password: 'y' }),
+      call(app, 'post', '/api/auth/reset-password').send({ token: ['x'], password: 'y' }),
+      call(app, 'patch', '/api/auth/username', token).send({ newUsername: 5, currentPassword: 'x' }),
+      call(app, 'patch', '/api/auth/password', token).send({ currentPassword: 5, newPassword: 'x' }),
+      call(app, 'post', '/api/invitations', token).send({ email: ['someone@example.com'] }),
+    ];
+    for (const res of await Promise.all(requests)) expect(res.status).toBe(400);
+    // Never reveals whether an address is known, so not an error either
+    expect((await call(app, 'post', '/api/auth/forgot-password').send({ email: ['a@example.com'] })).status).toBe(200);
+  });
+});
