@@ -72,20 +72,6 @@ userRoutes.get('/profiles', (_req: Request, res: Response) => {
   res.json(profiles);
 });
 
-// Current user's read books
-userRoutes.get('/me/books', (req: Request, res: Response) => {
-  const books = db.select({
-    id: schema.books.id,
-    title: schema.books.title,
-    author: schema.books.author,
-  }).from(schema.userBooks)
-    .leftJoin(schema.books, eq(schema.userBooks.bookId, schema.books.id))
-    .where(eq(schema.userBooks.userId, req.user!.id))
-    .all();
-
-  res.json(books);
-});
-
 // Mark book as read
 userRoutes.post('/me/books/:bookId', (req: Request, res: Response, next: NextFunction) => {
   try {

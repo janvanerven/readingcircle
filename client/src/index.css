@@ -1,30 +1,232 @@
 @import "tailwindcss";
 
-@theme {
-  --color-cream: #FFF8F0;
-  --color-cream-dark: #F5EDE3;
-  --color-burgundy: #6B2737;
-  --color-burgundy-light: #8B3A4A;
-  --color-burgundy-dark: #4A1A26;
-  --color-sage: #7A9B76;
-  --color-sage-light: #A3C49F;
-  --color-sage-dark: #5A7B56;
-  --color-brown: #4A3728;
-  --color-brown-light: #8B7355;
-  --color-brown-lighter: #C4A882;
-  --color-warm-gray: #E8D5C4;
-  --color-warm-gray-light: #F0E6DA;
+/*
+ * Canal Town design system, app key "reading-circle".
+ *
+ * The tokens (public/canal-town/css/tokens.css, linked from index.html) define the --ct-* custom
+ * properties on <html class="ct">; they follow data-app, data-mode and data-density on that element.
+ * This file binds Tailwind's theme to those properties, so no colour, radius or control size is
+ * written out anywhere else. The fonts and their licence notices sit next to the tokens.
+ */
 
-  --font-serif: 'Playfair Display', Georgia, serif;
-  --font-sans: 'Inter', system-ui, sans-serif;
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/canal-town/fonts/space-grotesk-latin-600-normal.woff2) format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url(/canal-town/fonts/space-grotesk-latin-700-normal.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lato";
+  src: url(/canal-town/fonts/lato-latin-400-normal.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lato";
+  src: url(/canal-town/fonts/lato-latin-700-normal.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
 }
 
-body {
-  font-family: var(--font-sans);
-  background-color: var(--color-cream);
-  color: var(--color-brown);
+/* Values the design derives from its tokens, plus the two text sizes that depend on density */
+.ct {
+  --rc-tint: color-mix(in srgb, var(--ct-primary) 9%, var(--ct-canvas));
+  --rc-primary-hover: color-mix(in srgb, var(--ct-primary) 86%, var(--ct-text));
+  --rc-error-tint: color-mix(in srgb, var(--ct-error) 9%, var(--ct-canvas));
+  --rc-error-hover: color-mix(in srgb, var(--ct-error) 86%, var(--ct-text));
+  --rc-text-ui: 0.875rem;
+  color-scheme: light;
+}
+.ct[data-density="roomy"] {
+  --rc-text-ui: 0.9375rem;
+}
+/*
+ * In dark mode the design's tint (9% primary on the canvas) comes out the same colour as the
+ * surface, so a tinted box on a card would disappear. Mix into the surface instead.
+ */
+.ct[data-mode="dark"] {
+  --rc-tint: color-mix(in srgb, var(--ct-primary) 13%, var(--ct-surface));
+  --rc-error-tint: color-mix(in srgb, var(--ct-error) 13%, var(--ct-surface));
+  color-scheme: dark;
 }
 
-h1, h2, h3, h4 {
-  font-family: var(--font-serif);
+@theme inline {
+  /* Only the design's colours exist: a class such as bg-red-50 or text-white produces nothing */
+  --color-*: initial;
+  --color-canvas: var(--ct-canvas);
+  --color-surface: var(--ct-surface);
+  --color-ink: var(--ct-text);
+  --color-muted: var(--ct-muted);
+  --color-primary: var(--ct-primary);
+  --color-primary-hover: var(--rc-primary-hover);
+  --color-on-primary: var(--ct-on-primary);
+  --color-accent: var(--ct-accent);
+  --color-edge: var(--ct-edge);
+  --color-line: var(--ct-line);
+  --color-tint: var(--rc-tint);
+  --color-error: var(--ct-error);
+  --color-error-hover: var(--rc-error-hover);
+  --color-error-tint: var(--rc-error-tint);
+
+  --font-sans: var(--ct-body);
+  --font-heading: var(--ct-heading);
+
+  /* 12 px table heads and eyebrows, 13 px secondary labels, 14/15 px interface text, 16 px reading */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: var(--rc-text-ui);
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.3;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.2;
+
+  --radius-control: var(--ct-radius);
+  --radius-card: var(--ct-card);
+
+  /* h-control, min-h-control, size-control, h-row, size-icon */
+  --spacing-control: var(--ct-control);
+  --spacing-row: var(--ct-row);
+  --spacing-icon: var(--ct-icon);
+}
+
+@layer base {
+  html {
+    background-color: var(--ct-canvas);
+  }
+
+  body {
+    font-family: var(--ct-body);
+    font-weight: var(--ct-body-weight);
+    font-size: var(--rc-text-ui);
+    line-height: 1.45;
+    color: var(--ct-text);
+    background-color: var(--ct-canvas);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--ct-heading);
+    letter-spacing: -0.035em;
+  }
+  h1 {
+    font-size: 1.5rem;
+    font-weight: var(--ct-brand-weight);
+    line-height: 1.2;
+  }
+  h2 {
+    font-size: 1.125rem;
+    font-weight: var(--ct-heading-weight);
+    line-height: 1.3;
+  }
+  h3,
+  h4 {
+    font-size: 1rem;
+    font-weight: var(--ct-heading-weight);
+    line-height: 1.3;
+  }
+
+  :focus-visible {
+    outline: var(--ct-focus) solid var(--ct-primary);
+    outline-offset: var(--ct-offset);
+  }
+
+  /* Lucide icons: the design's size and stroke, unless a size utility says otherwise */
+  svg.lucide {
+    width: var(--ct-icon);
+    height: var(--ct-icon);
+    stroke-width: var(--ct-stroke);
+    flex-shrink: 0;
+  }
+
+  ::placeholder {
+    color: var(--ct-muted);
+    opacity: 1;
+  }
+
+  /* iOS zooms the page when a focused field has text under 16 px */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(1rem, var(--rc-text-ui));
+    }
+  }
+}
+
+/*
+ * The sign-in page (SignInScene): the quay from the design system's scenes.css with Hugo on it.
+ * These rules only place the scene; they stay outside the layers so that they can overrule
+ * scenes.css, which is not layered either.
+ *
+ * On a phone the scene is a band above the form. From 768px it lies along the bottom of the page
+ * behind the form, and Hugo stands on the quay just left of the form.
+ *
+ * The scene is blended into the page colour, so its box must not become a stacking context:
+ * no z-index, translate or opacity on .rc-door__art itself.
+ */
+.ct-scene.rc-door {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 1.5rem;
+}
+.rc-door .rc-door__art {
+  flex: none;
+  width: max(100%, 30rem);
+  margin: 0;
+}
+.rc-door .rc-door__art img {
+  width: auto;
+  height: 90%;
+  left: 50%;
+  translate: -50%;
+}
+.rc-door__form {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 30rem;   /* a 28rem form plus the page margin */
+  padding: 1rem 1rem 0;
+}
+.rc-door__corner {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+@media (min-width: 768px) {
+  .ct-scene.rc-door {
+    padding: 2rem 0;
+  }
+  .rc-door .rc-door__art {
+    position: absolute;
+    inset: auto 0 0;
+    width: min(100%, 1050px);
+    margin: 0 auto;
+  }
+  .rc-door .rc-door__art img {
+    height: 76%;
+    left: auto;
+    right: calc(50% + 15.5rem);   /* half the form and a gap away from the middle of the page */
+    translate: none;
+  }
+  .rc-door__form {
+    padding-top: 0;
+  }
 }

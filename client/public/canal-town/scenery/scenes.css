@@ -1,0 +1,77 @@
+/* Load after canal.css. Pick a place with data-location and a season with data-season. */
+.ct-scene {
+  --art-opacity: 0.72;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  text-align: center;
+  background: var(--ct-canvas, #fdfdfb);
+  color: var(--ct-text, #21262b);
+}
+.ct-scene__art {
+  position: relative;
+  width: min(100%, 1050px);
+  aspect-ratio: 2;
+  margin: 0 auto;
+  pointer-events: none;
+  user-select: none;
+}
+.ct-scene__art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(terrace-spring.webp) center bottom / contain no-repeat;
+  opacity: var(--art-opacity);
+  mix-blend-mode: multiply;
+}
+.ct-scene[data-season="summer"] .ct-scene__art::before {
+  background-image: url(terrace-summer.webp);
+}
+.ct-scene[data-season="autumn"] .ct-scene__art::before {
+  background-image: url(terrace-autumn.webp);
+}
+.ct-scene[data-season="winter"] .ct-scene__art::before {
+  background-image: url(terrace-winter.webp);
+}
+.ct-scene[data-location="quay"] .ct-scene__art::before {
+  background-image: url(quay-spring.webp);
+}
+.ct-scene[data-location="quay"][data-season="summer"] .ct-scene__art::before {
+  background-image: url(quay-summer.webp);
+}
+.ct-scene[data-location="quay"][data-season="autumn"] .ct-scene__art::before {
+  background-image: url(quay-autumn.webp);
+}
+.ct-scene[data-location="quay"][data-season="winter"] .ct-scene__art::before {
+  background-image: url(quay-winter.webp);
+}
+/* Two friends side by side: scenery/coffee.png */
+.ct-scene__art img {
+  position: absolute;
+  width: 26%;
+  bottom: 4%;
+  left: 37%;
+}
+/* One resident: characters/helpers/*.webp */
+.ct-scene__art img.solo {
+  width: auto;
+  height: 52%;
+  left: 50%;
+  translate: -50%;
+}
+.ct-scene__art img.solo.junior {
+  height: 40%;
+}
+.ct-scene[data-location="quay"] .ct-scene__art img {
+  bottom: 1%;
+}
+[data-mode="dark"] .ct-scene__art::before {
+  filter: grayscale(1) invert(1);
+  mix-blend-mode: screen;
+}
+@media (max-width: 600px) {
+  .ct-scene__art {
+    width: 135%;
+    margin-left: -17.5%;
+  }
+}

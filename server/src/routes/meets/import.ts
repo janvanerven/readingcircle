@@ -11,7 +11,7 @@ export const importRoutes = Router();
 
 importRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { meets: rows } = req.body as { meets: { sequence: number; host: string; book: string }[] };
+    const { meets: rows } = (req.body ?? {}) as { meets: { sequence: number; host: string; book: string }[] };
     if (!rows || !Array.isArray(rows)) throw new AppError(400, 'meets array is required');
     if (rows.length > 500) {
       throw new AppError(400, 'Maximum 500 rows per import');

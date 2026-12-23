@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { api } from '@/lib/api';
-import { BookOpen } from 'lucide-react';
 import { PASSWORD_REQUIREMENTS } from '@readingcircle/shared';
 import { useTranslation } from 'react-i18next';
+import { Alert, AppIcon, Button, Card, Input, Label, PageTitle } from '@/components/ui';
 
 export function SetupPage() {
   const { t } = useTranslation();
@@ -39,89 +39,83 @@ export function SetupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-cream flex items-center justify-center px-4">
+    <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-burgundy rounded-full mb-4">
-            <BookOpen className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-3xl font-serif font-bold text-burgundy">{t('auth.setup.title')}</h1>
-          <p className="text-brown-light mt-2">{t('auth.setup.subtitle')}</p>
+          <AppIcon className="size-14 mx-auto mb-4" />
+          <PageTitle>{t('auth.setup.title')}</PageTitle>
+          <p className="text-muted mt-2">{t('auth.setup.subtitle')}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-warm-gray p-8 space-y-5">
+        <Card as="form" onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
           {error && (
-            <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">
+            <Alert>
               {error}
-            </div>
+            </Alert>
           )}
 
           <div>
-            <label htmlFor="username" className="block text-sm font-medium text-brown mb-1.5">
+            <Label htmlFor="username">
               {t('auth.username')}
-            </label>
-            <input
+            </Label>
+            <Input
               id="username"
               type="text"
               value={username}
               onChange={e => setUsername(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
             />
           </div>
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-brown mb-1.5">
+            <Label htmlFor="email">
               {t('auth.emailAddress')}
-            </label>
-            <input
+            </Label>
+            <Input
               id="email"
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
               placeholder="your@email.com"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-brown mb-1.5">
+            <Label htmlFor="password">
               {t('auth.setup.newPassword')}
-            </label>
-            <input
+            </Label>
+            <Input
               id="password"
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
             />
-            <p className="mt-1.5 text-xs text-brown-light">{PASSWORD_REQUIREMENTS.description}</p>
+            <p className="mt-1.5 text-xs text-muted">{PASSWORD_REQUIREMENTS.description}</p>
           </div>
 
           <div>
-            <label htmlFor="confirmPassword" className="block text-sm font-medium text-brown mb-1.5">
+            <Label htmlFor="confirmPassword">
               {t('auth.confirmPassword')}
-            </label>
-            <input
+            </Label>
+            <Input
               id="confirmPassword"
               type="password"
               value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
             />
           </div>
 
-          <button
+          <Button variant="primary"
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 bg-burgundy hover:bg-burgundy-light text-white font-medium rounded-lg transition-colors disabled:opacity-50"
+            className="w-full"
           >
             {loading ? t('auth.setup.saving') : t('auth.setup.completeSetup')}
-          </button>
-        </form>
+          </Button>
+        </Card>
       </div>
     </div>
   );

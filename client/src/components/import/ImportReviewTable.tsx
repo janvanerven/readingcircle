@@ -4,6 +4,7 @@ import type { ImportJobRow, ImportRowStatus } from '@readingcircle/shared';
 import { ATTENTION_STATUSES } from '@/lib/importJobs';
 import { ImportReviewRow } from './ImportReviewRow';
 import type { RowUpdate } from './types';
+import { Button, FilterTab, FilterTabs } from '@/components/ui';
 
 export type { RowUpdate };
 
@@ -58,33 +59,27 @@ export function ImportReviewTable({ rows, committing, saving, onUpdateRow, onCom
 
   return (
     <div className="space-y-3">
-      <div role="group" aria-label={t('importJob.filterLabel')} className="flex flex-wrap gap-2">
+      <FilterTabs aria-label={t('importJob.filterLabel')}>
         {chips.map(chip => (
-          <button
+          <FilterTab
             key={chip.filter}
-            type="button"
-            aria-pressed={view.filter === chip.filter}
+            pressed={view.filter === chip.filter}
             onClick={() => {
               setView({ filter: chip.filter, ids: idsFor(rows, chip.filter) });
               setLimit(PAGE_SIZE);
             }}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-              view.filter === chip.filter
-                ? 'bg-burgundy border-burgundy text-white'
-                : 'border-warm-gray text-brown hover:bg-warm-gray-light'
-            }`}
           >
             {chip.label} ({chip.count})
-          </button>
+          </FilterTab>
         ))}
-      </div>
+      </FilterTabs>
 
       {visible.length === 0 ? (
-        <p className="text-sm text-brown-light border border-warm-gray rounded-lg px-4 py-6 text-center">
+        <p className="text-sm text-muted border border-line rounded-control px-4 py-6 text-center">
           {t('importJob.noRows')}
         </p>
       ) : (
-        <ul className="border border-warm-gray rounded-lg divide-y divide-warm-gray">
+        <ul className="border border-line rounded-control divide-y divide-line">
           {visible.slice(0, limit).map(row => (
             <ImportReviewRow key={row.id} row={row} disabled={committing} onUpdateRow={onUpdateRow} />
           ))}
@@ -92,37 +87,32 @@ export function ImportReviewTable({ rows, committing, saving, onUpdateRow, onCom
       )}
 
       {visible.length > limit && (
-        <button type="button" onClick={() => setLimit(limit + PAGE_SIZE)}
-          className="w-full px-4 py-2 text-sm text-burgundy hover:bg-warm-gray-light rounded-lg transition-colors font-medium">
+        <Button variant="quiet" onClick={() => setLimit(limit + PAGE_SIZE)} className="w-full">
           {t('importJob.showMore', { count: Math.min(PAGE_SIZE, visible.length - limit) })}
-        </button>
+        </Button>
       )}
 
-      <div className="border-t border-warm-gray pt-3 space-y-2">
+      <div className="border-t border-line pt-3 space-y-2">
         {leftOut.length > 0 && (
-          <p className="text-sm text-brown-light">
+          <p className="text-sm text-muted">
             {t('importJob.willBeLeftOut', {
               list: leftOut.map(s => `${counts[s]} ${t(`importJob.status.${s}`).toLocaleLowerCase()}`).join(', '),
             })}
           </p>
         )}
         <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
+          <Button variant="primary"
             onClick={onCommit}
             disabled={matched === 0 || committing || saving}
-            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {committing ? t('admin.importing') : t('importJob.importBooks', { count: matched })}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button variant="quiet"
             onClick={onDiscard}
             disabled={committing}
-            className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm disabled:opacity-50"
           >
             {t('importJob.discard')}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

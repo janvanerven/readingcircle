@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pencil, BarChart3, BookOpen, CheckCircle, Check, Ban, Trash2, Undo2 } from 'lucide-react';
+import { Alert, Button, IconButton, Inset } from '@/components/ui';
 
 const STEPS = [
   { phase: 'draft', icon: Pencil, labelKey: 'meets.phases.draft' },
@@ -63,19 +64,19 @@ export function PhaseStepper({
   }
 
   const circleClasses: Record<StepState, string> = {
-    completed: 'bg-sage text-white',
-    current: 'bg-burgundy text-white animate-pulse-ring',
-    next: 'border-2 border-warm-gray text-brown-lighter',
-    upcoming: 'border-2 border-warm-gray text-brown-lighter/50',
+    completed: 'bg-tint text-primary',
+    current: 'bg-primary text-on-primary',
+    next: 'border border-edge text-muted',
+    upcoming: 'border border-line text-edge',
   };
 
-  const nextInteractive = 'hover:border-burgundy hover:text-burgundy cursor-pointer';
+  const nextInteractive = 'hover:border-primary hover:text-primary cursor-pointer';
 
   const labelClasses: Record<StepState, string> = {
-    completed: 'text-sage-dark',
-    current: 'text-burgundy font-bold',
-    next: 'text-brown-lighter',
-    upcoming: 'text-brown-lighter/50',
+    completed: 'text-muted',
+    current: 'text-primary font-bold',
+    next: 'text-muted',
+    upcoming: 'text-muted',
   };
 
   const handleStepClick = (stepIndex: number) => {
@@ -138,11 +139,11 @@ export function PhaseStepper({
                   type="button"
                   onClick={() => handleStepClick(i)}
                   disabled={!isClickable}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${circleClasses[state]} ${isClickable ? nextInteractive : ''} ${!isClickable ? 'cursor-default' : ''}`}
+                  className={`size-10 rounded-full flex items-center justify-center transition-colors ${circleClasses[state]} ${isClickable ? nextInteractive : ''} ${!isClickable ? 'cursor-default' : ''}`}
                   aria-current={state === 'current' ? 'step' : undefined}
                   title={isClickable ? t(step.labelKey) : undefined}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon />
                 </button>
                 <span className={`text-xs mt-1.5 whitespace-nowrap ${labelClasses[state]} ${state === 'current' ? 'block' : 'hidden sm:block'}`}>
                   {t(step.labelKey)}
@@ -152,12 +153,12 @@ export function PhaseStepper({
               {/* Connector line */}
               {i < STEPS.length - 1 && (
                 <div
-                  className={`flex-1 h-0.5 mx-2 self-start mt-5 ${
+                  className={`flex-1 mx-2 self-start mt-5 border-t ${
                     i < currentIndex
-                      ? 'bg-sage'
+                      ? 'border-primary'
                       : i === currentIndex
-                        ? 'border-t-2 border-dashed border-burgundy/40'
-                        : 'border-t-2 border-dashed border-warm-gray'
+                        ? 'border-dashed border-primary'
+                        : 'border-dashed border-edge'
                   }`}
                 />
               )}
@@ -167,125 +168,95 @@ export function PhaseStepper({
       </div>
 
       {isHostOrAdmin && votingBlocked && (
-        <p className="mt-3 text-sm text-brown-light">{t('meetDetail.votingNeedsOptions')}</p>
+        <p className="mt-3 text-sm text-muted">{t('meetDetail.votingNeedsOptions')}</p>
       )}
 
-      {error && <div className="mt-3 bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{error}</div>}
+      {error && <Alert className="mt-3">{error}</Alert>}
 
       {/* Action buttons (cancel/delete) for host/admin */}
       {isHostOrAdmin && currentPhase !== 'completed' && (
         <div className="flex items-center gap-2 mt-4 justify-end">
           {canBackToDraft && (
-            <button
-              type="button"
+            <Button
               onClick={() => setPendingPhase('draft')}
-              className="mr-auto flex items-center gap-1.5 px-3 py-1.5 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg text-sm"
+              className="mr-auto"
             >
-              <Undo2 className="w-4 h-4" /> {t('meetDetail.backToDraft')}
-            </button>
+              <Undo2 /> {t('meetDetail.backToDraft')}
+            </Button>
           )}
-          <button
-            type="button"
+          <IconButton
             onClick={() => setPendingPhase('cancelled')}
-            className="p-2 text-brown-lighter hover:text-burgundy hover:bg-burgundy/5 rounded-lg transition-colors"
-            title={t('meetDetail.cancelMeet')}
-            aria-label={t('meetDetail.cancelMeet')}
+            label={t('meetDetail.cancelMeet')}
           >
-            <Ban className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
+            <Ban />
+          </IconButton>
+          <IconButton tone="danger"
             onClick={() => setShowDeleteConfirm(true)}
-            className="p-2 text-brown-lighter hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-            title={t('meetDetail.deleteMeet')}
-            aria-label={t('meetDetail.deleteMeet')}
+            label={t('meetDetail.deleteMeet')}
           >
-            <Trash2 className="w-4 h-4" />
-          </button>
+            <Trash2 />
+          </IconButton>
         </div>
       )}
 
       {/* Phase change confirmation */}
       {pendingPhase && pendingPhase !== 'cancelled' && (
-        <div className="mt-3 p-4 rounded-lg border bg-cream border-warm-gray">
-          <p className="text-sm text-brown mb-3">{t(confirmMessages[pendingPhase]!)}</p>
+        <Inset className="mt-3">
+          <p className="text-sm text-ink mb-3">{t(confirmMessages[pendingPhase]!)}</p>
           <div className="flex gap-2">
-            <button
-              type="button"
+            <Button variant="primary"
               onClick={handleConfirm}
               disabled={changing}
-              className="px-4 py-2 rounded-lg text-sm font-medium bg-burgundy hover:bg-burgundy-light text-white disabled:opacity-50"
             >
               {t('meetDetail.confirm')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="quiet"
               onClick={() => setPendingPhase(null)}
-              className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg text-sm"
             >
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </div>
+        </Inset>
       )}
 
       {/* Cancel confirmation */}
       {pendingPhase === 'cancelled' && (
-        <div className="mt-3 p-4 rounded-lg border bg-red-50 border-red-200">
-          <p className="text-sm text-red-700 mb-3">{t('meetDetail.confirmCancel')}</p>
+        <Alert icon={false} className="mt-3 p-4">
+          <p className="mb-3">{t('meetDetail.confirmCancel')}</p>
           <div className="flex gap-2">
-            <button
-              type="button"
+            <Button variant="danger"
               onClick={handleCancel}
               disabled={changing}
-              className="px-4 py-2 rounded-lg text-sm font-medium bg-red-600 hover:bg-red-700 text-white disabled:opacity-50"
             >
               {t('meetDetail.confirm')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="quiet"
               onClick={() => setPendingPhase(null)}
-              className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg text-sm"
             >
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </div>
+        </Alert>
       )}
 
       {/* Delete confirmation */}
       {showDeleteConfirm && (
-        <div className="mt-3 p-4 bg-red-50 border border-red-200 rounded-lg">
-          <p className="text-sm text-red-700 mb-3">{t('meetDetail.confirmDelete')}</p>
+        <Alert icon={false} className="mt-3 p-4">
+          <p className="mb-3">{t('meetDetail.confirmDelete')}</p>
           <div className="flex gap-2">
-            <button
-              type="button"
+            <Button variant="danger"
               onClick={handleDelete}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium"
             >
               {t('meetDetail.confirm')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="quiet"
               onClick={() => setShowDeleteConfirm(false)}
-              className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg text-sm"
             >
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </div>
+        </Alert>
       )}
-
-      <style>{`
-        @keyframes pulse-ring {
-          0% { box-shadow: 0 0 0 0 rgba(107, 39, 55, 0.3); }
-          70% { box-shadow: 0 0 0 6px rgba(107, 39, 55, 0); }
-          100% { box-shadow: 0 0 0 0 rgba(107, 39, 55, 0); }
-        }
-        .animate-pulse-ring {
-          animation: pulse-ring 2s ease-in-out infinite;
-        }
-      `}</style>
     </div>
   );
 }

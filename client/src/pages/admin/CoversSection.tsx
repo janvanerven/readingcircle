@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image } from 'lucide-react';
 import { api } from '@/lib/api';
+import { Alert, Button, Card, SectionTitle } from '@/components/ui';
 
 /** Looks up a cover for every book that has none. */
 export function CoversSection() {
@@ -24,25 +25,24 @@ export function CoversSection() {
   };
 
   return (
-    <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-      <h2 className="font-serif font-semibold text-brown text-lg">{t('admin.fetchCovers')}</h2>
-      <p className="text-sm text-brown-light">{t('admin.fetchCoversDesc')}</p>
-      {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{error}</div>}
+    <Card className="space-y-4">
+      <SectionTitle>{t('admin.fetchCovers')}</SectionTitle>
+      <p className="text-sm text-muted">{t('admin.fetchCoversDesc')}</p>
+      {error && <Alert>{error}</Alert>}
       <div className="flex flex-wrap items-center gap-3">
-        <button
+        <Button variant="primary"
           onClick={fetchCovers}
           disabled={fetching}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
         >
-          <Image className="w-4 h-4" />
+          <Image />
           {fetching ? t('admin.fetchingCovers') : t('admin.fetchCovers')}
-        </button>
+        </Button>
         {result && (
-          <span className="text-sm text-sage-dark font-medium">
+          <span className="text-sm text-primary font-bold">
             {t('admin.coversResult', { updated: result.updated, total: result.total })}
           </span>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

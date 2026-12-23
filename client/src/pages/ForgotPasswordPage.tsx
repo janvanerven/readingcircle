@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { BookOpen, ArrowLeft, Mail } from 'lucide-react';
+import { ArrowLeft, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LanguageToggle } from '@/components/LanguageToggle';
+import { Alert, AppIcon, Button, Card, Input, Label, PageTitle, SectionTitle, TextLink } from '@/components/ui';
 
 export function ForgotPasswordPage() {
   const { t } = useTranslation();
@@ -45,69 +45,68 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-cream p-4">
+    <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <BookOpen className="w-12 h-12 text-burgundy mx-auto mb-3" />
-          <h1 className="text-3xl font-serif font-bold text-burgundy">{t('auth.readingCircle')}</h1>
+          <AppIcon className="size-14 mx-auto mb-3" />
+          <PageTitle>{t('auth.readingCircle')}</PageTitle>
         </div>
 
-        <div className="bg-white rounded-xl border border-warm-gray p-8 space-y-6">
-          <h2 className="text-xl font-serif font-semibold text-brown text-center">{t('auth.forgot.resetPassword')}</h2>
+        <Card className="p-6 sm:p-8 space-y-6">
+          <SectionTitle className="text-center">{t('auth.forgot.resetPassword')}</SectionTitle>
 
           {!emailEnabled ? (
             <div className="space-y-4">
-              <p className="text-sm text-brown text-center">{t('auth.forgot.noEmail')}</p>
-              <Link to="/login" className="flex items-center gap-1 text-sm text-burgundy hover:text-burgundy-light justify-center">
-                <ArrowLeft className="w-4 h-4" /> {t('auth.forgot.backToLogin')}
-              </Link>
+              <p className="text-sm text-ink text-center">{t('auth.forgot.noEmail')}</p>
+              <TextLink to="/login" className="flex items-center gap-1 text-sm justify-center">
+                <ArrowLeft /> {t('auth.forgot.backToLogin')}
+              </TextLink>
             </div>
           ) : submitted ? (
             <div className="space-y-4">
-              <div className="bg-sage/10 border border-sage/30 px-4 py-3 rounded-lg text-sm text-sage-dark flex items-start gap-2">
-                <Mail className="w-4 h-4 mt-0.5 flex-shrink-0" />
+              <Alert tone="success" icon={false}>
+                <Mail className="mt-0.5" />
                 <span>{t('auth.forgot.emailSent')}</span>
-              </div>
-              <Link to="/login" className="block text-center text-sm text-burgundy hover:text-burgundy-light">
+              </Alert>
+              <TextLink to="/login" className="block text-center text-sm">
                 {t('auth.forgot.backToLogin')}
-              </Link>
+              </TextLink>
             </div>
           ) : (
             <>
-              <p className="text-sm text-brown-light text-center">
+              <p className="text-sm text-muted text-center">
                 {t('auth.forgot.enterEmailDesc')}
               </p>
 
-              {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{error}</div>}
+              {error && <Alert>{error}</Alert>}
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label htmlFor="forgot-email" className="block text-sm font-medium text-brown mb-1">{t('auth.emailAddress')}</label>
-                  <input
+                  <Label htmlFor="forgot-email">{t('auth.emailAddress')}</Label>
+                  <Input
                     id="forgot-email"
                     type="email"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     required
                     placeholder="your@email.com"
-                    className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
                   />
                 </div>
-                <button
+                <Button variant="primary"
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-2.5 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors font-medium disabled:opacity-50"
+                  className="w-full"
                 >
                   {submitting ? t('auth.forgot.sending') : t('auth.forgot.sendResetLink')}
-                </button>
+                </Button>
               </form>
 
-              <Link to="/login" className="flex items-center gap-1 text-sm text-burgundy hover:text-burgundy-light justify-center">
-                <ArrowLeft className="w-4 h-4" /> {t('auth.forgot.backToLogin')}
-              </Link>
+              <TextLink to="/login" className="flex items-center gap-1 text-sm justify-center">
+                <ArrowLeft /> {t('auth.forgot.backToLogin')}
+              </TextLink>
             </>
           )}
-        </div>
+        </Card>
 
         <div className="text-center mt-4">
           <LanguageToggle />

@@ -8,6 +8,7 @@ import { BackupSection } from './admin/BackupSection';
 import { CoversSection } from './admin/CoversSection';
 import { CsvImportSection } from './admin/CsvImportSection';
 import { MembersSection } from './admin/MembersSection';
+import { PageTitle } from '@/components/ui';
 
 const BOOK_CSV_HEADERS = ['title', 'author', 'year', 'country', 'originalLanguage', 'type', 'introduction'] as const;
 const MEET_CSV_HEADERS = ['sequence', 'host', 'book'] as const;
@@ -31,10 +32,10 @@ export function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-serif font-bold text-burgundy flex items-center gap-3">
-        <Shield className="w-8 h-8" />
+      <PageTitle className="flex items-center gap-3">
+        <Shield className="size-6" />
         {t('admin.title')}
-      </h1>
+      </PageTitle>
 
       <CsvImportSection<BookRow>
         title={t('admin.bulkImport')}

@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { Calendar, Plus, MapPin } from 'lucide-react';
 import { formatDateTime, meetLabel } from '@/lib/utils';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, MeetPhase } from '@readingcircle/shared';
+import { Alert, Button, Card, EmptyState, Input, Label, LinkRow, Loading, PageTitle, RowList, SectionTitle, Textarea } from '@/components/ui';
 
 type MeetWithLabel = MeetResponse & { label: string };
 
@@ -58,10 +59,10 @@ export function MeetsPage() {
   const phaseOrder = ['draft', 'voting', 'reading', 'completed', 'cancelled'];
 
   if (loading) {
-    return <div className="text-brown-light animate-pulse font-serif text-lg">{t('meets.loadingMeets')}</div>;
+    return <Loading>{t('meets.loadingMeets')}</Loading>;
   }
   if (loadError) {
-    return <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{t('common.loadError')}</div>;
+    return <Alert>{t('common.loadError')}</Alert>;
   }
 
   const groupedMeets = phaseOrder
@@ -82,92 +83,86 @@ export function MeetsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 className="text-3xl font-serif font-bold text-burgundy">{t('meets.title')}</h1>
-        <button
+        <PageTitle>{t('meets.title')}</PageTitle>
+        <Button variant="primary"
           onClick={() => setShowCreate(!showCreate)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium"
         >
-          <Plus className="w-4 h-4" />
+          <Plus />
           {t('meets.createMeet')}
-        </button>
+        </Button>
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-          <h3 className="font-serif font-semibold text-brown text-lg">{t('meets.createNewMeet')}</h3>
-          {createError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{createError}</div>}
+        <Card as="form" onSubmit={handleCreate} className="space-y-4">
+          <SectionTitle as="h3">{t('meets.createNewMeet')}</SectionTitle>
+          {createError && <Alert>{createError}</Alert>}
           <div>
-            <label htmlFor="meet-location" className="block text-sm font-medium text-brown mb-1">{t('meets.locationLabel')}</label>
-            <input
+            <Label htmlFor="meet-location">{t('meets.locationLabel')}</Label>
+            <Input
               id="meet-location"
               type="text"
               value={location}
               onChange={e => setLocation(e.target.value)}
               placeholder={t('meets.locationPlaceholder')}
-              className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition"
             />
           </div>
           <div>
-            <label htmlFor="meet-description" className="block text-sm font-medium text-brown mb-1">{t('meets.descriptionLabel')}</label>
-            <textarea
+            <Label htmlFor="meet-description">{t('meets.descriptionLabel')}</Label>
+            <Textarea
               id="meet-description"
               value={description}
               onChange={e => setDescription(e.target.value)}
               rows={2}
-              className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition resize-none"
             />
           </div>
           <div className="flex gap-3">
-            <button type="submit" disabled={creating} className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg text-sm font-medium disabled:opacity-50">
+            <Button variant="primary" type="submit" disabled={creating}>
               {creating ? t('meets.creating') : t('meets.create')}
-            </button>
-            <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg text-sm">
+            </Button>
+            <Button variant="quiet" onClick={() => setShowCreate(false)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </form>
+        </Card>
       )}
 
       {groupedMeets.length === 0 ? (
-        <div className="bg-white rounded-xl border border-warm-gray p-12 text-center">
-          <Calendar className="w-12 h-12 text-brown-lighter mx-auto mb-3" />
-          <p className="text-brown-light">{t('meets.noMeetsYet')}</p>
-        </div>
+        <EmptyState icon={Calendar} scene="quay">{t('meets.noMeetsYet')}</EmptyState>
       ) : (
         groupedMeets.map(group => (
           <div key={group.phase}>
-            <h2 className="text-lg font-serif font-semibold text-brown mb-3">{t(`meets.phases.${group.phase}`)}</h2>
-            <div className="grid gap-3">
+            <SectionTitle className="mb-3">{t(`meets.phases.${group.phase}`)}</SectionTitle>
+            <RowList>
               {group.meets.map(meet => (
-                <Link
+                <LinkRow
                   key={meet.id}
                   to={`/meets/${meet.id}`}
-                  className={`bg-white rounded-xl border border-warm-gray border-l-4 ${phaseBorderColors[meet.phase as MeetPhase]} p-5 hover:shadow-sm transition-all block`}
+                  className={phaseBorderColors[meet.phase as MeetPhase]}
                 >
                   <div className="min-w-0">
-                    <h3 className="font-medium text-brown">{meetLabel(meet)}</h3>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-sm text-brown-light">
+                    <SectionTitle as="h3">{meetLabel(meet)}</SectionTitle>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-sm text-muted">
                       <span>{t('meets.host', { name: meet.hostUsername })}</span>
                       {meet.location && (
                         <span className="flex items-center gap-1">
-                          <MapPin className="w-3 h-3" /> {meet.location}
+                          <MapPin /> {meet.location}
                         </span>
                       )}
                       {meet.selectedDate && <span>{formatDateTime(meet.selectedDate)}</span>}
                       {(() => {
                         const PhaseIcon = phaseIcons[meet.phase as MeetPhase];
                         return (
-                          <span className={`flex items-center gap-1 font-medium ${phaseTextColors[meet.phase as MeetPhase]}`}>
-                            <PhaseIcon className="w-3.5 h-3.5" />
+                          <span className={`flex items-center gap-1 font-bold ${phaseTextColors[meet.phase as MeetPhase]}`}>
+                            <PhaseIcon />
                             {t(`meets.phases.${meet.phase}`)}
                           </span>
                         );
                       })()}
                     </div>
                   </div>
-                </Link>
+                </LinkRow>
               ))}
-            </div>
+            </RowList>
           </div>
         ))
       )}

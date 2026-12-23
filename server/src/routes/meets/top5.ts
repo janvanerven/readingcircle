@@ -3,7 +3,10 @@ import { randomUUID } from 'crypto';
 import { db, schema, sqlite } from '../../db';
 import { eq, ne, and, sql } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
+import { idField, listOf, parseBody, z } from '../../utils/body';
 import { getMeetLabel } from './shared';
+
+const RANK_MESSAGE = 'Rank must be an integer between 1 and 5';
 
 /** Members' Top 5 lists and the group ranking built from them. */
 export const top5Routes = Router();
@@ -147,17 +150,12 @@ top5Routes.post('/:id/top5', (req: Request, res: Response, next: NextFunction) =
       throw new AppError(400, 'Top 5 can only be submitted during reading or completed phase');
     }
 
-    const { entries } = req.body as { entries: { bookId: string; rank: number }[] };
-    if (!entries || !Array.isArray(entries)) throw new AppError(400, 'entries array is required');
-
-    for (const entry of entries) {
-      if (!entry || typeof entry.bookId !== 'string' || !entry.bookId) {
-        throw new AppError(400, 'Each entry requires a bookId');
-      }
-      if (!Number.isInteger(entry.rank) || entry.rank < 1 || entry.rank > 5) {
-        throw new AppError(400, 'Rank must be an integer between 1 and 5');
-      }
-    }
+    const { entries } = parseBody(req, {
+      entries: listOf({
+        bookId: idField('Each entry requires a bookId'),
+        rank: z.number({ error: RANK_MESSAGE }).int(RANK_MESSAGE).min(1, RANK_MESSAGE).max(5, RANK_MESSAGE),
+      }, 'entries array is required', 'Each entry requires a bookId'),
+    });
 
     // Validate no duplicate ranks
     const ranks = entries.map(e => e.rank);

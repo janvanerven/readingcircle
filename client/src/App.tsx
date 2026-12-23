@@ -16,6 +16,9 @@ import { MemberProfilePage } from '@/pages/MemberProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
+import { Loading } from '@/components/ui';
+import { NotFoundPage } from '@/pages/NotFoundPage';
+import { HelpPage } from '@/pages/HelpPage';
 
 /** Where to go once logged in: the page that sent the visitor to /login (e.g. a link in an email), or home. */
 function AfterLogin() {
@@ -30,8 +33,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream">
-        <div className="text-brown-light animate-pulse font-serif text-xl">{t('common.loading')}</div>
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <Loading>{t('common.loading')}</Loading>
       </div>
     );
   }
@@ -48,8 +51,8 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream">
-        <div className="text-brown-light animate-pulse font-serif text-xl">{t('common.loading')}</div>
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <Loading>{t('common.loading')}</Loading>
       </div>
     );
   }
@@ -72,9 +75,10 @@ export default function App() {
         <Route path="/members/:id" element={<MemberProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/help" element={<HelpPage />} />
+        {/* Inside the layout: a visitor who is not logged in is first sent to the login page */}
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
-
-      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDateTime, toLocalDateTimeInput } from '@/lib/utils';
+import { cn, formatDateTime, toLocalDateTimeInput } from '@/lib/utils';
 import { Clock, Check, X, Minus } from 'lucide-react';
 import type { MeetDetailResponse } from '@readingcircle/shared';
+import { Alert, Button, Card, IconButton, Input, Inset, SectionTitle, Select, tableClass } from '@/components/ui';
 
 export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
   meet: MeetDetailResponse; onUpdate: () => void; isHostOrAdmin: boolean;
@@ -102,9 +103,9 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
     .sort((a, b) => a.username.localeCompare(b.username));
 
   const availabilityOptions = [
-    { value: 'available', label: t('meetDetail.available'), icon: Check, color: 'text-sage-dark bg-sage/20' },
-    { value: 'not_available', label: t('meetDetail.notAvailable'), icon: X, color: 'text-red-500 bg-red-50' },
-    { value: 'maybe', label: t('meetDetail.maybe'), icon: Minus, color: 'text-amber-600 bg-amber-50' },
+    { value: 'available', label: t('meetDetail.available'), icon: Check, color: 'text-primary bg-tint' },
+    { value: 'not_available', label: t('meetDetail.notAvailable'), icon: X, color: 'text-error bg-error-tint' },
+    { value: 'maybe', label: t('meetDetail.maybe'), icon: Minus, color: 'text-ink bg-line' },
   ];
 
   // In draft phase: show date management (add/remove)
@@ -113,15 +114,15 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
   const isVoting = meet.phase === 'voting';
 
   return (
-    <div className="bg-white rounded-xl border border-warm-gray p-6">
+    <Card>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
-          <Clock className="w-5 h-5 text-burgundy" />
+        <SectionTitle className="flex items-center gap-2">
+          <Clock className="text-primary" />
           {isDraft ? t('meetDetail.dateOptions') : t('meetDetail.availabilityPoll')}
-        </h2>
-        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{error}</div>}
+        </SectionTitle>
+        {error && <Alert>{error}</Alert>}
         {isHostOrAdmin && isDraft && !meet.selectedDate && (
-          <button onClick={() => {
+          <Button variant="quiet" onClick={() => {
             if (!showAddDate) {
               // Set default date: last date option + 1 day, or today at 19:00
               if (meet.dateOptions.length > 0) {
@@ -136,45 +137,39 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
               }
             }
             setShowAddDate(!showAddDate);
-          }}
-            className="text-sm text-burgundy hover:text-burgundy-light font-medium">{t('meetDetail.addDate')}</button>
+          }}>{t('meetDetail.addDate')}</Button>
         )}
       </div>
 
       {meet.selectedDate && (
-        <div className="p-3 bg-sage/10 rounded-lg border border-sage/20 mb-4">
-          <div className="flex items-center gap-2">
-            <Check className="w-5 h-5 text-sage-dark" />
-            <span className="font-medium text-brown flex-1">{t('meetDetail.selectedDate', { date: formatDateTime(meet.selectedDate) })}</span>
-            {isHostOrAdmin && isDraft && (
-              <button onClick={clearSelectedDate} title={t('meetDetail.clearSelectedDate')} aria-label={t('meetDetail.clearSelectedDate')}
-                className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg"><X className="w-4 h-4" /></button>
-            )}
-          </div>
-        </div>
+        <Inset className="mb-4 px-3 py-2 flex items-center gap-2 min-h-row">
+          <Check className="text-primary" />
+          <span className="font-bold text-ink flex-1">{t('meetDetail.selectedDate', { date: formatDateTime(meet.selectedDate) })}</span>
+          {isHostOrAdmin && isDraft && (
+            <IconButton tone="danger" onClick={clearSelectedDate} label={t('meetDetail.clearSelectedDate')}><X /></IconButton>
+          )}
+        </Inset>
       )}
 
       {showAddDate && (
-        <div className="bg-cream rounded-lg p-4 mb-4 flex gap-2">
-          <input type="datetime-local" value={newDateTime} onChange={e => setNewDateTime(e.target.value)}
-            className="flex-1 px-4 py-2 rounded-lg border border-warm-gray bg-white text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30" />
-          <button onClick={addDateOption} className="px-4 py-2 bg-burgundy text-white rounded-lg text-sm font-medium">{t('common.add')}</button>
-        </div>
+        <Inset className="mb-4 flex gap-2">
+          <Input type="datetime-local" value={newDateTime} onChange={e => setNewDateTime(e.target.value)}
+            className="flex-1" />
+          <Button variant="primary" onClick={addDateOption}>{t('common.add')}</Button>
+        </Inset>
       )}
 
       {meet.dateOptions.length > 0 && isDraft && (
-        <div className="space-y-2">
+        <div className="divide-y divide-line">
           {dateOptions.map(opt => (
-            <div key={opt.id} className="flex items-center justify-between p-3 bg-cream/50 rounded-lg">
-              <span className="text-sm text-brown">{formatDateTime(opt.dateTime)}</span>
+            <div key={opt.id} className="flex items-center justify-between min-h-row py-1">
+              <span className="text-sm text-ink">{formatDateTime(opt.dateTime)}</span>
               {isHostOrAdmin && (
                 <div className="flex gap-1">
                   {meet.dateOptions.length === 1 && !meet.selectedDate && (
-                    <button onClick={() => selectDate(opt.id)} title={t('meetDetail.selectThisDate')}
-                      className="p-1.5 text-sage hover:bg-sage/20 rounded-lg"><Check className="w-4 h-4" /></button>
+                    <IconButton tone="primary" onClick={() => selectDate(opt.id)} label={t('meetDetail.selectThisDate')}><Check /></IconButton>
                   )}
-                  <button onClick={() => removeDateOption(opt.id)} title={t('meetDetail.removeDateOption')}
-                    className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg"><X className="w-4 h-4" /></button>
+                  <IconButton tone="danger" onClick={() => removeDateOption(opt.id)} label={t('meetDetail.removeDateOption')}><X /></IconButton>
                 </div>
               )}
             </div>
@@ -183,69 +178,68 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
       )}
 
       {meet.dateOptions.length > 0 && isVoting && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto p-1.5 -m-1.5">
+          <table className={tableClass.table}>
             <thead>
-              <tr className="border-b border-warm-gray">
-                <th className="text-left py-2 text-brown font-medium">{t('meetDetail.dateColumn')}</th>
+              <tr>
+                <th className={cn(tableClass.th, 'pl-0')}>{t('meetDetail.dateColumn')}</th>
                 {voters.map(v => (
-                  <th key={v.userId} className="text-center py-2 text-brown font-medium px-2">{v.username}</th>
+                  <th key={v.userId} className={cn(tableClass.th, 'text-center')}>{v.username}</th>
                 ))}
-                <th className="text-center py-2 text-brown font-medium">{t('meetDetail.yourVote')}</th>
-                {isHostOrAdmin && <th className="w-10"></th>}
+                <th className={cn(tableClass.th, 'text-center')}>{t('meetDetail.yourVote')}</th>
+                {isHostOrAdmin && <th className={cn(tableClass.th, 'w-10')}></th>}
               </tr>
             </thead>
             <tbody>
               {dateOptions.map(opt => (
-                <tr key={opt.id} className="border-b border-warm-gray-light">
-                  <td className="py-3 text-brown">{formatDateTime(opt.dateTime)}</td>
+                <tr key={opt.id}>
+                  <td className={cn(tableClass.td, 'pl-0 text-ink')}>{formatDateTime(opt.dateTime)}</td>
                   {voters.map(voter => {
                     const availability = opt.votes.find(v => v.userId === voter.userId)?.availability;
                     const av = availabilityOptions.find(a => a.value === availability);
                     return (
-                      <td key={voter.userId} className="text-center py-3 px-2">
+                      <td key={voter.userId} className={cn(tableClass.td, 'text-center')}>
                         {av ? (
-                          <span title={av.label} className={`inline-flex items-center justify-center w-7 h-7 rounded-full ${av.color}`}>
-                            <av.icon className="w-3.5 h-3.5" />
+                          <span title={av.label} className={`inline-flex items-center justify-center size-7 rounded-full ${av.color}`}>
+                            <av.icon className="size-4" />
                           </span>
                         ) : (
-                          <span className="text-brown-lighter">—</span>
+                          <span className="text-muted">—</span>
                         )}
                       </td>
                     );
                   })}
-                  <td className="text-center py-3">
-                    <select
+                  <td className={cn(tableClass.td, 'text-center')}>
+                    <Select
                       value={votes[opt.id] || 'no_response'}
                       onChange={e => setVotes({ ...votes, [opt.id]: e.target.value })}
-                      className="text-xs px-2 py-1 rounded border border-warm-gray bg-cream/50"
+                      className="w-auto inline-block"
                     >
                       <option value="no_response">—</option>
                       <option value="available">{t('meetDetail.available')}</option>
                       <option value="not_available">{t('meetDetail.notAvailable')}</option>
                       <option value="maybe">{t('meetDetail.maybe')}</option>
-                    </select>
+                    </Select>
                   </td>
                   {isHostOrAdmin && (
-                    <td className="text-center py-3">
-                      <button onClick={() => selectDate(opt.id)} title={t('meetDetail.selectThisDate')}
-                        className="p-1.5 text-sage hover:bg-sage/20 rounded-lg"><Check className="w-4 h-4" /></button>
+                    <td className={cn(tableClass.td, 'text-center pr-0')}>
+                      <IconButton tone="primary" onClick={() => selectDate(opt.id)} label={t('meetDetail.selectThisDate')}><Check /></IconButton>
                     </td>
                   )}
                 </tr>
               ))}
             </tbody>
           </table>
-          <button onClick={submitAvailability} disabled={submitting}
-            className="mt-3 px-4 py-2 bg-burgundy text-white rounded-lg text-sm font-medium disabled:opacity-50">
+          <Button variant="primary" onClick={submitAvailability} disabled={submitting}
+            className="mt-3">
             {submitting ? t('meetDetail.saving') : t('meetDetail.saveAvailability')}
-          </button>
+          </Button>
         </div>
       )}
 
       {meet.dateOptions.length === 0 && !showAddDate && (
-        <p className="text-sm text-brown-light">{t('meetDetail.noDateOptions')}</p>
+        <p className="text-sm text-muted">{t('meetDetail.noDateOptions')}</p>
       )}
-    </div>
+    </Card>
   );
 }

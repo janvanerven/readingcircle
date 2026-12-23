@@ -1,9 +1,14 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
-import { BookOpen, Users, Calendar, Home, LogOut, Menu, X, Shield, Settings } from 'lucide-react';
+import { BookOpen, Users, Calendar, CircleHelp, Home, LogOut, Menu, X, Shield, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
+import { AppIcon, IconButton } from '@/components/ui';
+import { helpSectionFor } from '@/lib/help';
+
+/** A row in the menu that opens on small screens */
+const mobileItem = 'flex items-center gap-3 w-full min-h-11 px-3 rounded-control text-sm font-bold cursor-pointer transition-colors';
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -20,6 +25,9 @@ export function Layout() {
     ? [...baseNavItems, { to: '/admin', icon: Shield, label: t('nav.admin') }]
     : baseNavItems;
   const navigate = useNavigate();
+  // Help opens at the tutorial for the page the reader is on
+  const helpSection = helpSectionFor(useLocation().pathname);
+  const helpLink = helpSection ? `/help#${helpSection}` : '/help';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -28,75 +36,85 @@ export function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-cream">
+    <div className="min-h-screen bg-canvas">
       {/* Header */}
-      <header className="bg-white/80 backdrop-blur-sm border-b border-warm-gray sticky top-0 z-50">
+      <header className="bg-canvas border-b border-line sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-16">
-            <NavLink to="/" className="flex items-center gap-2">
-              <BookOpen className="w-7 h-7 text-burgundy" />
-              <span className="font-serif text-xl font-semibold text-burgundy">{t('nav.readingCircle')}</span>
+          <div className="flex items-center justify-between gap-6 h-16">
+            <NavLink to="/" className="flex items-center gap-2 rounded-sm shrink-0">
+              <AppIcon />
+              <span className="font-heading text-[22px] leading-none font-bold tracking-[-0.035em] text-primary">{t('nav.readingCircle')}</span>
             </NavLink>
 
             {/* Desktop nav */}
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-stretch gap-5 self-stretch mr-auto">
               {navItems.map(item => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.to === '/'}
                   className={({ isActive }) => cn(
-                    'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors',
+                    'flex items-center gap-2 px-px border-b-2 text-sm font-bold transition-colors -mb-px',
                     isActive
-                      ? 'bg-burgundy text-white'
-                      : 'text-brown hover:bg-warm-gray-light'
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-muted hover:text-primary'
                   )}
                 >
-                  <item.icon className="w-4 h-4" />
+                  <item.icon />
                   {item.label}
                 </NavLink>
               ))}
             </nav>
 
-            <div className="hidden md:flex items-center gap-2">
-              <span className="text-sm text-brown-light inline-flex items-center gap-1">
+            <div className="hidden md:flex items-center gap-1">
+              <span className="text-xs text-muted inline-flex items-center gap-1 mr-2">
                 {user?.username}
                 {user?.isAdmin && (
-                  <span title={t('common.admin')}><Shield className="w-3.5 h-3.5 text-burgundy" /></span>
+                  <span title={t('common.admin')}><Shield className="size-3.5 text-primary" /></span>
                 )}
               </span>
               <NavLink
+                to={helpLink}
+                className={({ isActive }) => cn(
+                  'inline-flex items-center justify-center size-control rounded-control transition-colors hover:text-primary hover:bg-tint',
+                  isActive ? 'text-primary' : 'text-muted'
+                )}
+                title={t('nav.help')}
+                aria-label={t('nav.help')}
+              >
+                <CircleHelp />
+              </NavLink>
+              <NavLink
                 to="/settings"
-                className="p-2 text-brown-light hover:text-burgundy transition-colors rounded-lg hover:bg-warm-gray-light"
+                className={({ isActive }) => cn(
+                  'inline-flex items-center justify-center size-control rounded-control transition-colors hover:text-primary hover:bg-tint',
+                  isActive ? 'text-primary' : 'text-muted'
+                )}
                 title={t('nav.settings')}
                 aria-label={t('nav.settings')}
               >
-                <Settings className="w-4 h-4" />
+                <Settings />
               </NavLink>
-              <button
-                onClick={handleLogout}
-                className="p-2 text-brown-light hover:text-burgundy transition-colors rounded-lg hover:bg-warm-gray-light"
-                title={t('nav.logout')}
-                aria-label={t('nav.logout')}
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
+              <IconButton onClick={handleLogout} label={t('nav.logout')}>
+                <LogOut />
+              </IconButton>
             </div>
 
             {/* Mobile menu button */}
-            <button
+            <IconButton
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 text-brown hover:bg-warm-gray-light rounded-lg"
-              aria-label={mobileMenuOpen ? t('common.close') : t('common.menu')}
+              className="md:hidden size-11 text-ink"
+              label={mobileMenuOpen ? t('common.close') : t('common.menu')}
+              aria-expanded={mobileMenuOpen}
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
+              {mobileMenuOpen ? <X /> : <Menu />}
+            </IconButton>
           </div>
         </div>
 
         {/* Mobile menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-warm-gray bg-white">
+          <div className="md:hidden border-t border-line bg-canvas">
             <nav className="px-4 py-3 space-y-1">
               {navItems.map(item => (
                 <NavLink
@@ -105,36 +123,44 @@ export function Layout() {
                   end={item.to === '/'}
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) => cn(
-                    'flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors',
+                    mobileItem,
                     isActive
-                      ? 'bg-burgundy text-white'
-                      : 'text-brown hover:bg-warm-gray-light'
+                      ? 'bg-tint text-primary'
+                      : 'text-ink hover:bg-tint'
                   )}
                 >
-                  <item.icon className="w-5 h-5" />
+                  <item.icon />
                   {item.label}
                 </NavLink>
               ))}
-              <div className="border-t border-warm-gray pt-3 mt-3">
-                <div className="px-4 py-2 text-sm text-brown-light inline-flex items-center gap-1 flex-wrap">
-                  {t('nav.signedInAs')} <strong>{user?.username}</strong>
+              <div className="border-t border-line pt-3 mt-3">
+                <div className="px-3 py-2 text-xs text-muted inline-flex items-center gap-1 flex-wrap">
+                  {t('nav.signedInAs')} <strong className="text-ink">{user?.username}</strong>
                   {user?.isAdmin && (
-                    <span title={t('common.admin')}><Shield className="w-3.5 h-3.5 text-burgundy" /></span>
+                    <span title={t('common.admin')}><Shield className="size-3.5 text-primary" /></span>
                   )}
                 </div>
                 <NavLink
+                  to={helpLink}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) => cn(mobileItem, isActive ? 'bg-tint text-primary' : 'text-ink hover:bg-tint')}
+                >
+                  <CircleHelp />
+                  {t('nav.help')}
+                </NavLink>
+                <NavLink
                   to="/settings"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 w-full px-4 py-3 rounded-lg text-sm font-medium text-brown hover:bg-warm-gray-light"
+                  className={({ isActive }) => cn(mobileItem, isActive ? 'bg-tint text-primary' : 'text-ink hover:bg-tint')}
                 >
-                  <Settings className="w-5 h-5" />
+                  <Settings />
                   {t('nav.settings')}
                 </NavLink>
                 <button
                   onClick={handleLogout}
-                  className="flex items-center gap-3 w-full px-4 py-3 rounded-lg text-sm font-medium text-brown hover:bg-warm-gray-light"
+                  className={cn(mobileItem, 'text-ink hover:bg-tint')}
                 >
-                  <LogOut className="w-5 h-5" />
+                  <LogOut />
                   {t('nav.logout')}
                 </button>
               </div>

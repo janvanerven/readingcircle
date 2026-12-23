@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
-import { Vote, Minus, Eye } from 'lucide-react';
+import { Vote, Minus, Plus, Eye } from 'lucide-react';
 import type { MeetDetailResponse } from '@readingcircle/shared';
 import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
+import { Alert, Badge, Button, Card, IconButton, Inset, SectionTitle } from '@/components/ui';
 
 export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   meet: MeetDetailResponse; onUpdate: () => void; isHostOrAdmin: boolean;
@@ -56,67 +57,65 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   if (meet.candidates.length === 0 || meet.selectedBookId || meet.votingPointsRevealed || !initialized) return null;
 
   return (
-    <div className="bg-white rounded-xl border border-warm-gray p-6">
-      <h2 className="font-serif font-semibold text-brown text-lg mb-4 flex items-center gap-2">
-        <Vote className="w-5 h-5 text-burgundy" />
+    <Card>
+      <SectionTitle className="mb-4 flex items-center gap-2">
+        <Vote className="text-primary" />
         {t('meetDetail.voteOnCandidates')}
-      </h2>
+      </SectionTitle>
 
-      {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mb-4">{error}</div>}
+      {error && <Alert className="mb-4">{error}</Alert>}
 
       {/* Vote status */}
-      <div className="mb-4 p-3 bg-cream rounded-lg">
-        <p className="text-sm font-medium text-brown mb-2">{t('meetDetail.votingStatus')}</p>
+      <Inset className="mb-4 p-3">
+        <p className="text-sm font-bold text-ink mb-2">{t('meetDetail.votingStatus')}</p>
         <div className="flex flex-wrap gap-2">
           {meet.voteStatus.map(v => (
-            <span key={v.userId} className={`text-xs px-2 py-0.5 ${v.hasVoted ? 'text-sage-dark font-medium' : 'text-brown-light'}`}>
+            <Badge key={v.userId} tone={v.hasVoted ? 'primary' : 'neutral'} className={v.hasVoted ? 'bg-surface' : 'bg-surface font-normal'}>
               {v.username}: {v.hasVoted ? t('meetDetail.decided') : t('meetDetail.undecided')}
-            </span>
+            </Badge>
           ))}
         </div>
-      </div>
+      </Inset>
 
       {/* Point distribution */}
       <div className="space-y-3 mb-4">
-        <p className="text-sm text-brown-light">
+        <p className="text-sm text-muted">
           {t('meetDetail.distributePoints', { total: VOTING_POINTS_TOTAL })}{' '}
           {t('meetDetail.remaining', { count: remaining })}
-          {hasVoted && <span className="ml-2 text-sage-dark">{t('meetDetail.votesAreSaved')}</span>}
+          {hasVoted && <span className="ml-2 text-primary">{t('meetDetail.votesAreSaved')}</span>}
         </p>
         {meet.candidates.map(c => (
           <div key={c.id} className="flex items-center gap-3">
-            <span className="text-sm text-brown flex-1 min-w-0 truncate">{c.bookTitle}</span>
+            <span className="text-sm text-ink flex-1 min-w-0 truncate">{c.bookTitle}</span>
             <div className="flex items-center gap-2">
-              <button onClick={() => setPoints({ ...points, [c.id]: Math.max(0, (points[c.id] || 0) - 1) })}
-                className="w-8 h-8 rounded-lg border border-warm-gray text-brown hover:bg-warm-gray-light flex items-center justify-center"
-                aria-label={t('meetDetail.decreasePoints')}>
-                <Minus className="w-3 h-3" />
-              </button>
-              <span className="w-8 text-center font-medium text-brown">{points[c.id] || 0}</span>
-              <button onClick={() => {
+              <IconButton onClick={() => setPoints({ ...points, [c.id]: Math.max(0, (points[c.id] || 0) - 1) })}
+                className="border border-edge bg-surface text-ink"
+                label={t('meetDetail.decreasePoints')}>
+                <Minus />
+              </IconButton>
+              <span className="w-8 text-center font-bold text-ink">{points[c.id] || 0}</span>
+              <IconButton onClick={() => {
                 if (remaining > 0) setPoints({ ...points, [c.id]: (points[c.id] || 0) + 1 });
               }}
-                className="w-8 h-8 rounded-lg border border-warm-gray text-brown hover:bg-warm-gray-light flex items-center justify-center"
-                aria-label={t('meetDetail.increasePoints')}>
-                +
-              </button>
+                className="border border-edge bg-surface text-ink"
+                label={t('meetDetail.increasePoints')}>
+                <Plus />
+              </IconButton>
             </div>
           </div>
         ))}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button onClick={submitVotes} disabled={submitting || remaining !== 0}
-          className="px-4 py-2 bg-burgundy text-white rounded-lg text-sm font-medium disabled:opacity-50">
+        <Button variant="primary" onClick={submitVotes} disabled={submitting || remaining !== 0}>
           {submitting ? t('meetDetail.submitting') : hasVoted ? t('meetDetail.updateVotes') : t('meetDetail.submitVotes')}
-        </button>
+        </Button>
         {isHostOrAdmin && !meet.votingPointsRevealed && (
-          <button onClick={revealScores}
-            className="px-4 py-2 border border-burgundy text-burgundy rounded-lg text-sm font-medium hover:bg-burgundy/5 flex items-center gap-1.5">
-            <Eye className="w-4 h-4" /> {t('meetDetail.revealScores')}
-          </button>
+          <Button onClick={revealScores}>
+            <Eye /> {t('meetDetail.revealScores')}
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

@@ -4,6 +4,7 @@ import { Search, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { BookLookupResult } from '@readingcircle/shared';
 import { BookCover } from '@/components/BookCover';
+import { Button, IconButton, Input, Label } from '@/components/ui';
 
 const MAX_RESULTS = 5;
 
@@ -13,7 +14,6 @@ interface BookLookupFieldProps {
   author: string;
   onTitleChange: (title: string) => void;
   onPick: (result: BookLookupResult) => void;
-  inputClass: string;
 }
 
 type State =
@@ -22,7 +22,7 @@ type State =
   | { kind: 'error'; rateLimited: boolean };
 
 /** Title input with an explicit "Look up" button; no lookups happen while typing. */
-export function BookLookupField({ id, title, author, onTitleChange, onPick, inputClass }: BookLookupFieldProps) {
+export function BookLookupField({ id, title, author, onTitleChange, onPick }: BookLookupFieldProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const controllerRef = useRef<AbortController | null>(null);
@@ -51,57 +51,55 @@ export function BookLookupField({ id, title, author, onTitleChange, onPick, inpu
 
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-brown mb-1">{t('books.titleLabel')} *</label>
+      <Label htmlFor={id}>{t('books.titleLabel')} *</Label>
       <div className="flex gap-2">
-        <input
+        <Input
           id={id}
           type="text"
           value={title}
           onChange={e => onTitleChange(e.target.value)}
           required
-          className={`${inputClass} min-w-0`}
+          className="min-w-0"
         />
-        <button
-          type="button"
+        <Button
           onClick={lookup}
           disabled={title.trim().length < 2 || state.kind === 'loading'}
-          className="inline-flex items-center gap-2 px-3 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm font-medium whitespace-nowrap disabled:opacity-50"
         >
-          <Search className="w-4 h-4" />
+          <Search />
           {t('bookLookup.button')}
-        </button>
+        </Button>
       </div>
 
       <div aria-live="polite">
-        {state.kind === 'loading' && <p className="text-sm text-brown-light animate-pulse mt-2">{t('bookLookup.searching')}</p>}
+        {state.kind === 'loading' && <p className="text-sm text-muted animate-pulse mt-2">{t('bookLookup.searching')}</p>}
         {state.kind === 'error' && (
-          <p className="text-sm text-red-700 mt-2">{t(state.rateLimited ? 'bookLookup.rateLimited' : 'bookLookup.unavailable')}</p>
+          <p className="text-sm text-error mt-2">{t(state.rateLimited ? 'bookLookup.rateLimited' : 'bookLookup.unavailable')}</p>
         )}
         {state.kind === 'results' && state.results.length === 0 && (
-          <p className="text-sm text-brown-light mt-2">{t('bookLookup.noResults')}</p>
+          <p className="text-sm text-muted mt-2">{t('bookLookup.noResults')}</p>
         )}
       </div>
 
       {state.kind === 'results' && state.results.length > 0 && (
-        <div className="mt-2 border border-warm-gray rounded-lg overflow-hidden">
-          <div className="flex items-start justify-between gap-2 bg-warm-gray-light px-3 py-2">
-            <p className="text-xs text-brown">{t('bookLookup.helper')}</p>
-            <button type="button" onClick={close} aria-label={t('common.close')} className="text-brown-light hover:text-brown">
-              <X className="w-4 h-4" />
-            </button>
+        <div className="mt-2 border border-line rounded-control overflow-hidden">
+          <div className="flex items-center justify-between gap-2 bg-tint px-3 py-2">
+            <p className="text-xs text-ink">{t('bookLookup.helper')}</p>
+            <IconButton onClick={close} label={t('common.close')} className="-my-1 -mr-2">
+              <X />
+            </IconButton>
           </div>
-          <ul className="divide-y divide-warm-gray">
+          <ul className="divide-y divide-line">
             {state.results.map((result, i) => (
               <li key={`${result.sourceKey}-${i}`}>
                 <button
                   type="button"
                   onClick={() => { onPick(result); close(); }}
-                  className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-cream transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-2 text-left cursor-pointer hover:bg-tint transition-colors -outline-offset-2"
                 >
                   <span aria-hidden="true"><BookCover coverUrl={result.coverUrl} title="" size="sm" /></span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-brown break-words">{result.title}</span>
-                    <span className="block text-xs text-brown-light">{[result.author, result.year].filter(Boolean).join(' · ')}</span>
+                    <span className="block text-sm font-bold text-ink break-words">{result.title}</span>
+                    <span className="block text-xs text-muted">{[result.author, result.year].filter(Boolean).join(' · ')}</span>
                   </span>
                 </button>
               </li>

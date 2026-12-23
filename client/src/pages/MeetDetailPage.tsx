@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -10,10 +10,12 @@ import { AggregatedRankingSection } from './meet/AggregatedRankingSection';
 import { AvailabilitySection } from './meet/AvailabilitySection';
 import { CandidatesSection } from './meet/CandidatesSection';
 import { SelectedBookSection } from './meet/SelectedBookSection';
+import { MissingDateForm } from './meet/MissingDateForm';
 import { Top5Section } from './meet/Top5Section';
 import { VotingResultsSection } from './meet/VotingResultsSection';
 import { VotingSection } from './meet/VotingSection';
 import type { MeetDetailResponse, BookResponse, AggregatedRankingResponse, UserResponse } from '@readingcircle/shared';
+import { Alert, Badge, Button, Card, EmptyState, IconButton, Input, Label, Loading, PageTitle, SectionTitle, Select, TextLink, Textarea } from '@/components/ui';
 
 export function MeetDetailPage() {
   const { t } = useTranslation();
@@ -80,20 +82,20 @@ export function MeetDetailPage() {
     return () => { cancelled = true; };
   }, [id]);
 
-  if (loading) return <div className="text-brown-light animate-pulse font-serif text-lg">{t('common.loading')}</div>;
-  if (loadError) return <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{t('common.loadError')}</div>;
-  if (!meet) return <div className="text-center py-12"><p className="text-brown-light">{t('meetDetail.meetNotFound')}</p></div>;
+  if (loading) return <Loading>{t('common.loading')}</Loading>;
+  if (loadError) return <Alert>{t('common.loadError')}</Alert>;
+  if (!meet) return <EmptyState icon={Calendar} bare>{t('meetDetail.meetNotFound')}</EmptyState>;
 
   const isHostOrAdmin = meet.hostId === user?.id || user?.isAdmin;
 
   return (
     <div className="space-y-6">
-      <Link to="/meets" className="inline-flex items-center gap-1 text-sm text-burgundy hover:text-burgundy-light">
-        <ArrowLeft className="w-4 h-4" /> {t('meetDetail.backToMeets')}
-      </Link>
+      <TextLink to="/meets" className="inline-flex items-center gap-1 text-sm">
+        <ArrowLeft /> {t('meetDetail.backToMeets')}
+      </TextLink>
 
       {/* Header */}
-      <div className="bg-white rounded-xl border border-warm-gray p-6 sm:p-8">
+      <Card className="sm:p-6">
         {editing ? (
           <form onSubmit={async (e) => {
             e.preventDefault();
@@ -114,57 +116,55 @@ export function MeetDetailPage() {
             }
           }} className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-serif font-semibold text-brown text-lg">{t('meetDetail.editMeet')}</h2>
-              <button type="button" onClick={() => setEditing(false)} className="text-brown-lighter hover:text-brown" aria-label={t('common.close')}>
-                <X className="w-5 h-5" />
-              </button>
+              <SectionTitle>{t('meetDetail.editMeet')}</SectionTitle>
+              <IconButton onClick={() => setEditing(false)} label={t('common.close')}>
+                <X />
+              </IconButton>
             </div>
-            {editError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{editError}</div>}
+            {editError && <Alert>{editError}</Alert>}
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('meetDetail.hostLabel')}</label>
-              <select value={editForm.hostId} onChange={e => setEditForm({ ...editForm, hostId: e.target.value })}
-                className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition">
+              <Label>{t('meetDetail.hostLabel')}</Label>
+              <Select value={editForm.hostId} onChange={e => setEditForm({ ...editForm, hostId: e.target.value })}>
                 {members.map(m => <option key={m.id} value={m.id}>{m.username}</option>)}
-              </select>
+              </Select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('meets.locationLabel')}</label>
-              <input type="text" value={editForm.location} onChange={e => setEditForm({ ...editForm, location: e.target.value })}
-                placeholder={t('meets.locationPlaceholder')}
-                className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition" />
+              <Label>{t('meets.locationLabel')}</Label>
+              <Input type="text" value={editForm.location} onChange={e => setEditForm({ ...editForm, location: e.target.value })}
+                placeholder={t('meets.locationPlaceholder')} />
             </div>
             <div>
-              <label className="block text-sm font-medium text-brown mb-1">{t('meets.descriptionLabel')}</label>
-              <textarea value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })}
-                rows={3}
-                className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-cream/50 text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy transition resize-none" />
+              <Label>{t('meets.descriptionLabel')}</Label>
+              <Textarea value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })}
+                rows={3} />
             </div>
             <div className="flex gap-3">
-              <button type="submit" disabled={editSaving}
-                className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg text-sm font-medium disabled:opacity-50">
+              <Button variant="primary" type="submit" disabled={editSaving}>
                 {editSaving ? t('meetDetail.saving') : t('common.save')}
-              </button>
-              <button type="button" onClick={() => setEditing(false)}
-                className="px-4 py-2 text-brown hover:bg-warm-gray-light rounded-lg text-sm">
+              </Button>
+              <Button variant="quiet" onClick={() => setEditing(false)}>
                 {t('common.cancel')}
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
           <>
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-serif font-bold text-brown">{meetLabel(meet)}</h1>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-brown-light">
+                <PageTitle>{meetLabel(meet)}</PageTitle>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-muted">
                   <span>{t('meetDetail.host', { name: meet.hostUsername })}</span>
-                  {meet.location && <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {meet.location}</span>}
-                  {meet.selectedDate && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {formatDateTime(meet.selectedDate)}</span>}
+                  {meet.location && <span className="flex items-center gap-1"><MapPin /> {meet.location}</span>}
+                  {meet.selectedDate && <span className="flex items-center gap-1"><Calendar /> {formatDateTime(meet.selectedDate)}</span>}
                 </div>
-                {meet.description && <p className="text-brown mt-3 whitespace-pre-wrap">{meet.description}</p>}
+                {meet.description && <p className="text-ink mt-3 whitespace-pre-wrap">{meet.description}</p>}
+                {isHostOrAdmin && meet.phase === 'completed' && !meet.selectedDate && (
+                  <MissingDateForm meetId={meet.id} onSaved={loadMeet} />
+                )}
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 {isHostOrAdmin && meet.phase !== 'completed' && meet.phase !== 'cancelled' && (
-                  <button
+                  <IconButton
                     onClick={async () => {
                       setEditForm({ hostId: meet.hostId, location: meet.location || '', description: meet.description || '' });
                       setEditError('');
@@ -176,12 +176,10 @@ export function MeetDetailPage() {
                       }
                       setEditing(true);
                     }}
-                    className="p-2 text-brown-lighter hover:text-burgundy hover:bg-burgundy/5 rounded-lg transition-colors"
-                    title={t('meetDetail.editMeet')}
-                    aria-label={t('meetDetail.editMeet')}
+                    label={t('meetDetail.editMeet')}
                   >
-                    <Pencil className="w-4 h-4" />
-                  </button>
+                    <Pencil />
+                  </IconButton>
                 )}
               </div>
             </div>
@@ -210,11 +208,9 @@ export function MeetDetailPage() {
               />
             ) : (
               <div className="flex items-center gap-2 mt-4">
-                <span className="text-sm px-3 py-1.5 rounded-full font-medium bg-warm-gray text-brown-light">
-                  {t('meets.phases.cancelled')}
-                </span>
+                <Badge>{t('meets.phases.cancelled')}</Badge>
                 {isHostOrAdmin && (
-                  <button
+                  <IconButton tone="danger"
                     onClick={async () => {
                       if (!confirm(t('meetDetail.confirmDelete'))) return;
                       setDeleteError('');
@@ -225,19 +221,17 @@ export function MeetDetailPage() {
                         setDeleteError(err instanceof Error ? err.message : t('common.actionFailed'));
                       }
                     }}
-                    className="p-2 text-brown-lighter hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    title={t('meetDetail.deleteMeet')}
-                    aria-label={t('meetDetail.deleteMeet')}
+                    label={t('meetDetail.deleteMeet')}
                   >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                    <Trash2 />
+                  </IconButton>
                 )}
               </div>
             )}
-            {deleteError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200 mt-3">{deleteError}</div>}
+            {deleteError && <Alert className="mt-3">{deleteError}</Alert>}
           </>
         )}
-      </div>
+      </Card>
 
       {/* Candidates: shown in draft and voting */}
       {(meet.phase === 'draft' || meet.phase === 'voting') && (

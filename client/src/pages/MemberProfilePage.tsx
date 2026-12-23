@@ -6,6 +6,7 @@ import { ArrowLeft, Shield, Calendar, BookOpen, User } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import type { MemberProfileResponse } from '@readingcircle/shared';
 import { useTranslation } from 'react-i18next';
+import { Alert, Card, Loading, Mark, PageTitle, SectionTitle, TextLink } from '@/components/ui';
 
 export function MemberProfilePage() {
   const { t } = useTranslation();
@@ -25,67 +26,64 @@ export function MemberProfilePage() {
     return () => { cancelled = true; };
   }, [id]);
 
-  if (loading) return <div className="text-brown-light animate-pulse font-serif text-lg">{t('common.loading')}</div>;
-  if (error) return <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{t('common.loadError')}</div>;
-  if (!profile) return <div className="text-brown-light">{t('memberProfile.memberNotFound')}</div>;
+  if (loading) return <Loading>{t('common.loading')}</Loading>;
+  if (error) return <Alert>{t('common.loadError')}</Alert>;
+  if (!profile) return <div className="text-muted">{t('memberProfile.memberNotFound')}</div>;
 
   return (
     <div className="space-y-6">
-      <Link to="/members" className="inline-flex items-center gap-2 text-brown-light hover:text-burgundy transition-colors text-sm">
-        <ArrowLeft className="w-4 h-4" />
-        {t('memberProfile.backToMembers')}
-      </Link>
+      <TextLink to="/members" className="inline-flex items-center gap-1 text-sm">
+        <ArrowLeft /> {t('memberProfile.backToMembers')}
+      </TextLink>
 
-      <div className="bg-white rounded-xl border border-warm-gray p-6">
+      <Card>
         <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-xl bg-burgundy/10 flex items-center justify-center flex-shrink-0">
-            <User className="w-7 h-7 text-burgundy" />
-          </div>
+          <Mark><User /></Mark>
           <div className="flex-1">
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-serif font-bold text-brown">{profile.username}</h1>
+              <PageTitle>{profile.username}</PageTitle>
               {profile.isAdmin && (
-                <span title={t('common.admin')}><Shield className="w-4 h-4 text-burgundy" /></span>
+                <span title={t('common.admin')}><Shield className="text-primary" /></span>
               )}
               {profile.id === user?.id && (
-                <span className="text-xs text-brown-lighter">{t('common.you')}</span>
+                <span className="text-xs text-muted">{t('common.you')}</span>
               )}
             </div>
-            <p className="text-sm text-brown-lighter mt-1">{t('memberProfile.memberSince', { date: formatDate(profile.createdAt) })}</p>
+            <p className="text-sm text-muted mt-1">{t('memberProfile.memberSince', { date: formatDate(profile.createdAt) })}</p>
 
             <div className="flex items-center gap-6 mt-4">
-              <div className="flex items-center gap-2 text-sm text-brown-light">
-                <Calendar className="w-4 h-4" />
+              <div className="flex items-center gap-2 text-sm text-muted">
+                <Calendar />
                 <span>{t('memberProfile.hosted', { count: profile.hostCount })}</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-brown-light">
-                <BookOpen className="w-4 h-4" />
+              <div className="flex items-center gap-2 text-sm text-muted">
+                <BookOpen />
                 <span>{t('memberProfile.booksRead', { count: profile.readBooks.length })}</span>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </Card>
 
       {profile.readBooks.length > 0 && (
-        <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-          <h2 className="font-serif font-semibold text-brown text-lg">{t('memberProfile.booksReadTitle')}</h2>
-          <div className="divide-y divide-warm-gray-light">
+        <Card className="space-y-4">
+          <SectionTitle>{t('memberProfile.booksReadTitle')}</SectionTitle>
+          <div className="divide-y divide-line">
             {profile.readBooks.map(book => (
               <Link
                 key={book.id}
                 to={`/books/${book.id}`}
-                className="flex items-center gap-3 py-3 hover:bg-warm-gray-light/50 -mx-2 px-2 rounded-lg transition-colors"
+                className="flex items-center gap-3 py-3 hover:bg-tint -mx-2 px-2 rounded-control transition-colors"
               >
-                <BookOpen className="w-4 h-4 text-burgundy flex-shrink-0" />
+                <BookOpen className="text-primary" />
                 <div>
-                  <span className="text-sm font-medium text-brown">{book.title}</span>
-                  <span className="text-sm text-brown-light ml-2">{t('common.by')} {book.author}</span>
+                  <span className="text-sm font-bold text-ink">{book.title}</span>
+                  <span className="text-sm text-muted ml-2">{t('common.by')} {book.author}</span>
                 </div>
               </Link>
             ))}
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

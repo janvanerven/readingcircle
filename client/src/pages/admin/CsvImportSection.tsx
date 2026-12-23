@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle, Download, Upload, X } from 'lucide-react';
+import { Download, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, downloadBlob } from '@/lib/utils';
+import { Alert, Button, Card, IconButton, SectionTitle, buttonVariants, focusWithinRing, tableClass } from '@/components/ui';
 
 interface ImportResult {
   imported: number;
@@ -38,7 +39,7 @@ interface Props<Row extends Record<string, string>> {
   importedLabel: (count: number) => string;
 }
 
-const TONES = { strong: 'text-brown', light: 'text-brown-light', lighter: 'text-brown-lighter' };
+const TONES = { strong: 'text-ink', light: 'text-muted', lighter: 'text-muted' };
 
 /** Pick a CSV file, look the rows over, then send them to the server. */
 export function CsvImportSection<Row extends Record<string, string>>(props: Props<Row>) {
@@ -106,45 +107,38 @@ export function CsvImportSection<Row extends Record<string, string>>(props: Prop
   };
 
   return (
-    <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-      <h2 className="font-serif font-semibold text-brown text-lg">{props.title}</h2>
-      <p className="text-sm text-brown-light">{props.description}</p>
+    <Card className="space-y-4">
+      <SectionTitle>{props.title}</SectionTitle>
+      <p className="text-sm text-muted">{props.description}</p>
 
       <div className="flex flex-wrap gap-3">
-        <button
+        <Button
           onClick={() => downloadBlob(props.templateHeaders.join(',') + '\n', props.templateName, 'text/csv')}
-          className="inline-flex items-center gap-2 px-4 py-2 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm font-medium"
         >
-          <Download className="w-4 h-4" />
+          <Download />
           {t('admin.downloadTemplate')}
-        </button>
+        </Button>
 
-        <label className="inline-flex items-center gap-2 px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium cursor-pointer focus-within:ring-2 focus-within:ring-burgundy focus-within:ring-offset-2">
-          <Upload className="w-4 h-4" />
+        <label className={cn(buttonVariants({ variant: 'primary' }), focusWithinRing)}>
+          <Upload />
           {t('admin.selectCsvFile')}
           <input ref={fileInputRef} type="file" accept=".csv" onChange={handleFileSelect} className="sr-only" />
         </label>
       </div>
 
       {fileError && (
-        <div className="flex items-center gap-2 bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
-          {fileError}
-        </div>
+        <Alert>{fileError}</Alert>
       )}
 
       {result && (
-        <div className="bg-sage/10 border border-sage/30 px-4 py-3 rounded-lg text-sm space-y-1">
-          <div className="flex items-center gap-2 text-sage-dark font-medium">
-            <CheckCircle className="w-4 h-4" />
-            {props.importedLabel(result.imported)}
-          </div>
+        <Alert tone="success">
+          <p className="font-bold">{props.importedLabel(result.imported)}</p>
           {!!result.skipped && (
-            <p className="text-brown-light">{t('admin.duplicatesSkipped', { count: result.skipped })}</p>
+            <p className="text-muted mt-1">{t('admin.duplicatesSkipped', { count: result.skipped })}</p>
           )}
           {result.errors.length > 0 && (
-            <div className="text-brown-light mt-2">
-              <p className="font-medium text-brown">{t('admin.skipped', { count: result.errors.length })}</p>
+            <div className="text-muted mt-2">
+              <p className="font-bold text-ink">{t('admin.skipped', { count: result.errors.length })}</p>
               <ul className="list-disc list-inside mt-1 space-y-0.5">
                 {result.errors.map((err, i) => (
                   <li key={i}>{t('admin.rowError', { row: err.row, error: err.error })}</li>
@@ -152,36 +146,36 @@ export function CsvImportSection<Row extends Record<string, string>>(props: Prop
               </ul>
             </div>
           )}
-        </div>
+        </Alert>
       )}
 
       {preview.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium text-brown">{t('admin.preview', { count: preview.length })}</h3>
-            <button onClick={clearPreview} aria-label={t('common.close')} className="text-brown-lighter hover:text-brown p-1">
-              <X className="w-4 h-4" />
-            </button>
+            <SectionTitle as="h3">{t('admin.preview', { count: preview.length })}</SectionTitle>
+            <IconButton onClick={clearPreview} label={t('common.close')}>
+              <X />
+            </IconButton>
           </div>
-          <div className="overflow-x-auto border border-warm-gray rounded-lg">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto border border-line rounded-control">
+            <table className={tableClass.table}>
               <thead>
-                <tr className="bg-warm-gray-light text-brown text-left">
-                  {props.showRowNumbers && <th className="px-3 py-2 font-medium">#</th>}
-                  {columns.map(c => <th key={c.key} className="px-3 py-2 font-medium">{c.header}</th>)}
+                <tr>
+                  {props.showRowNumbers && <th className={cn(tableClass.th, 'px-3')}>#</th>}
+                  {columns.map(c => <th key={c.key} className={cn(tableClass.th, 'px-3')}>{c.header}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {preview.map((row, i) => {
                   const unusable = !isComplete(row) || columns.some(c => c.isInvalid?.(row));
                   return (
-                    <tr key={i} className={cn('border-t border-warm-gray', unusable && 'bg-red-50/50')}>
-                      {props.showRowNumbers && <td className="px-3 py-2 text-brown-lighter">{i + 1}</td>}
+                    <tr key={i} className={cn('last:*:border-b-0', unusable && 'bg-error-tint')}>
+                      {props.showRowNumbers && <td className={cn(tableClass.td, 'px-3 text-muted')}>{i + 1}</td>}
                       {columns.map(c => {
                         const missing = c.required && !row[c.key];
                         return (
-                          <td key={c.key} className={cn('px-3 py-2',
-                            missing ? 'text-red-500 italic' : c.isInvalid?.(row) ? 'text-red-500' : TONES[c.tone ?? 'light'])}>
+                          <td key={c.key} className={cn(tableClass.td, 'px-3',
+                            missing ? 'text-error italic' : c.isInvalid?.(row) ? 'text-error' : TONES[c.tone ?? 'light'])}>
                             {missing ? t('admin.missing') : row[c.key]}
                           </td>
                         );
@@ -192,15 +186,14 @@ export function CsvImportSection<Row extends Record<string, string>>(props: Prop
               </tbody>
             </table>
           </div>
-          <button
+          <Button variant="primary"
             onClick={handleImport}
             disabled={importing}
-            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {importing ? t('admin.importing') : props.importLabel(preview.length)}
-          </button>
+          </Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

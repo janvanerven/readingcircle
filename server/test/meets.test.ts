@@ -205,6 +205,25 @@ describe('dates', () => {
   });
 });
 
+describe('an imported meet', () => {
+  it('can be given the date it lacks, once', async () => {
+    const imported = await call(app, 'post', '/api/meets/import', admin)
+      .send({ meets: [{ sequence: '900', host: 'host', book: 'A' }] });
+    expect(imported.body.imported).toBe(1);
+    const list = (await call(app, 'get', '/api/meets', admin)).body as { id: string; phase: string; selectedDate: string | null }[];
+    const meet = list.find(m => m.phase === 'completed' && !m.selectedDate)!;
+    const edit = (token: string, body: object) => call(app, 'put', `/api/meets/${meet.id}`, token).send(body);
+
+    expect((await edit(member, { selectedDate: '2019-05-01T19:00' })).status).toBe(403);
+    expect((await edit(host, { selectedDate: '2019-05-01T19:00', location: 'Somewhere' })).status).toBe(400);
+    expect((await edit(host, { selectedDate: 'last spring' })).status).toBe(400);
+    expect((await edit(host, { selectedDate: '2019-05-01T19:00' })).status).toBe(200);
+    expect((await call(app, 'get', `/api/meets/${meet.id}`, admin)).body.selectedDate).toBe('2019-05-01T19:00');
+    // With a date it is as closed as any other completed meet
+    expect((await edit(admin, { selectedDate: '2019-06-01T19:00' })).status).toBe(400);
+  });
+});
+
 describe('malformed requests', () => {
   it('are refused instead of crashing', async () => {
     const meet = await createMeet();
@@ -219,8 +238,28 @@ describe('malformed requests', () => {
     ];
     for (const res of await Promise.all(requests)) expect(res.status).toBe(400);
 
+    // No body at all
+    const empty = [
+      call(app, 'post', '/api/meets/import', admin),
+      call(app, 'post', '/api/books/import', admin),
+      call(app, 'post', '/api/books', host),
+      call(app, 'post', `${meet.url}/phase`, host),
+      call(app, 'post', `${meet.url}/candidates`, host),
+      call(app, 'post', `${meet.url}/date-options`, host),
+      call(app, 'post', `/api/books/${books[0]}/comments`, host),
+      call(app, 'post', '/api/auth/login'),
+    ];
+    for (const res of await Promise.all(empty)) expect(res.status).toBe(400);
+    expect((await call(app, 'post', `${meet.url}/phase`, host).send({ phase: 'paused' })).body.error).toBe('Invalid phase');
+    expect((await call(app, 'put', meet.url, host)).status).toBe(200);
+
     await meet.addCandidate(books[1]!);
     await meet.phase('voting');
+    const points = (value: unknown) => call(app, 'post', `${meet.url}/votes`, host).send({ votes: [{ candidateId, points: value }] });
+    for (const value of [-1, 1.5, '15', null]) {
+      expect((await points(value)).body.error).toBe('Each vote must have a non-negative integer for points');
+    }
+    expect((await call(app, 'post', `${meet.url}/votes`, host).send({})).body.error).toBe('votes array is required');
     expect((await call(app, 'post', `${meet.url}/votes`, host).send({ votes: [null] })).status).toBe(400);
     expect((await call(app, 'put', `${meet.url}/date-votes`, host).send({ votes: [null] })).status).toBe(400);
     expect((await meet.vote(host, [{ candidateId, points: 15 }])).status).toBe(200);

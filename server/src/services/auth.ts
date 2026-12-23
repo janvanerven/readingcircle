@@ -186,36 +186,26 @@ export async function setupAccount(userId: string, username: string, password: s
   return { accessToken, refreshToken, user: authUser };
 }
 
-export async function createInvitation(
-  email: string,
-  invitedById: string,
-): Promise<{ email: string; expiresAt: string; inviteUrl?: string; emailFailed?: boolean }> {
-  const normalizedEmail = email.toLowerCase().trim();
+const INVITATION_TTL_MS = 24 * 60 * 60 * 1000;
 
-  const existingEmail = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
-  if (existingEmail) throw new AppError(409, 'This email address already belongs to a member');
+export interface InvitationResult {
+  email: string;
+  expiresAt: string;
+  /** Only when no email could be sent and the admin has to share the link. */
+  inviteUrl?: string;
+  emailFailed?: boolean;
+}
 
-  const token = generateMagicLinkToken();
-  const now = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-
-  const inviter = db.select().from(schema.users).where(eq(schema.users.id, invitedById)).get();
-  if (!inviter) throw new AppError(500, 'Inviter not found');
-
-  db.insert(schema.invitations).values({
-    id: randomUUID(),
-    email: normalizedEmail,
-    token,
-    invitedBy: invitedById,
-    expiresAt,
-    createdAt: now,
-  }).run();
-
+/** Mails the invitation, or hands the link back when that is not possible. */
+async function deliverInvitation(
+  invitation: { email: string; token: string; expiresAt: string },
+  inviter: { username: string; locale: string },
+): Promise<InvitationResult> {
   // The invitation exists by now. If the mail server refuses, the admin gets the link to share instead
   // of an error and an invitation nobody can use.
   let emailFailed = false;
   try {
-    await sendInvitationEmail(normalizedEmail, token, inviter.username, inviter.locale);
+    await sendInvitationEmail(invitation.email, invitation.token, inviter.username, inviter.locale);
   } catch (err) {
     console.error('Failed to send invitation email:', err);
     emailFailed = true;
@@ -223,11 +213,70 @@ export async function createInvitation(
 
   // A4: Don't return token in API response, unless no email could be sent and the admin must share the link
   return {
-    email: normalizedEmail,
-    expiresAt,
-    ...((emailFailed || !isSmtpConfigured()) && { inviteUrl: getInvitationUrl(token) }),
+    email: invitation.email,
+    expiresAt: invitation.expiresAt,
+    ...((emailFailed || !isSmtpConfigured()) && { inviteUrl: getInvitationUrl(invitation.token) }),
     ...(emailFailed && { emailFailed }),
   };
+}
+
+export async function createInvitation(email: string, invitedById: string): Promise<InvitationResult> {
+  const normalizedEmail = email.toLowerCase().trim();
+
+  const existingEmail = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
+  if (existingEmail) throw new AppError(409, 'This email address already belongs to a member');
+
+  const token = generateMagicLinkToken();
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + INVITATION_TTL_MS).toISOString();
+
+  const inviter = db.select().from(schema.users).where(eq(schema.users.id, invitedById)).get();
+  if (!inviter) throw new AppError(500, 'Inviter not found');
+
+  sqlite.transaction(() => {
+    // One open invitation per address: an earlier link stops working when a new one goes out
+    db.delete(schema.invitations)
+      .where(and(eq(schema.invitations.email, normalizedEmail), isNull(schema.invitations.usedAt)))
+      .run();
+    db.insert(schema.invitations).values({
+      id: randomUUID(),
+      email: normalizedEmail,
+      token,
+      invitedBy: invitedById,
+      expiresAt,
+      createdAt: now,
+    }).run();
+  })();
+
+  return deliverInvitation({ email: normalizedEmail, token, expiresAt }, inviter);
+}
+
+/** Sends an open invitation again with a new link, valid for another day. The old link stops working. */
+export async function resendInvitation(invitationId: string, resentById: string): Promise<InvitationResult> {
+  const invitation = db.select().from(schema.invitations).where(eq(schema.invitations.id, invitationId)).get();
+  if (!invitation) throw new AppError(404, 'Invitation not found');
+  if (invitation.usedAt) throw new AppError(400, 'This invitation has already been accepted');
+
+  const member = db.select({ id: schema.users.id }).from(schema.users)
+    .where(sql`lower(${schema.users.email}) = ${invitation.email}`).get();
+  if (member) throw new AppError(409, 'This email address already belongs to a member');
+
+  const sender = db.select().from(schema.users).where(eq(schema.users.id, resentById)).get();
+  if (!sender) throw new AppError(500, 'Inviter not found');
+
+  const token = generateMagicLinkToken();
+  const expiresAt = new Date(Date.now() + INVITATION_TTL_MS).toISOString();
+  db.update(schema.invitations).set({ token, expiresAt }).where(eq(schema.invitations.id, invitationId)).run();
+
+  return deliverInvitation({ email: invitation.email, token, expiresAt }, sender);
+}
+
+/** Withdraws an invitation nobody has accepted yet. Its link stops working. */
+export function revokeInvitation(invitationId: string): void {
+  const invitation = db.select().from(schema.invitations).where(eq(schema.invitations.id, invitationId)).get();
+  if (!invitation) throw new AppError(404, 'Invitation not found');
+  if (invitation.usedAt) throw new AppError(400, 'This invitation has already been accepted');
+  db.delete(schema.invitations).where(eq(schema.invitations.id, invitationId)).run();
 }
 
 export async function validateInvitation(token: string) {

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button, Input, Inset } from '@/components/ui';
 
 interface Props {
   url: string;
@@ -28,17 +29,16 @@ export function CopyLinkBox({ url, note, label, alert }: Props) {
   };
 
   return (
-    <div className="bg-cream/50 rounded-lg border border-warm-gray p-4 space-y-2">
-      <p className="text-sm text-brown" role={alert ? 'alert' : undefined}>{note}</p>
+    <Inset className="space-y-2">
+      <p className="text-sm text-ink" role={alert ? 'alert' : undefined}>{note}</p>
       <div className="flex gap-3">
-        <input ref={inputRef} type="text" readOnly value={url} onFocus={e => e.target.select()}
+        <Input ref={inputRef} type="text" readOnly value={url} onFocus={e => e.target.select()}
           aria-label={label}
-          className="flex-1 min-w-0 px-4 py-2.5 rounded-lg border border-warm-gray bg-white text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 text-sm" />
-        <button type="button" onClick={copy}
-          className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg text-sm font-medium">
+          className="flex-1 min-w-0" />
+        <Button variant="primary" onClick={copy}>
           {copiedUrl === url ? t('admin.linkCopied') : t('admin.copyLink')}
-        </button>
+        </Button>
       </div>
-    </div>
+    </Inset>
   );
 }

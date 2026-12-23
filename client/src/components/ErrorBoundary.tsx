@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { Button, Card, PageTitle } from '@/components/ui';
 
 interface Props { children: ReactNode; }
 interface State { hasError: boolean; }
@@ -17,15 +18,14 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-cream p-4">
-          <div className="bg-white rounded-xl border border-warm-gray p-8 max-w-md text-center space-y-4">
-            <h1 className="text-2xl font-serif font-bold text-burgundy">Something went wrong</h1>
-            <p className="text-brown-light">An unexpected error occurred. Please refresh the page.</p>
-            <button onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-burgundy text-white rounded-lg text-sm font-medium hover:bg-burgundy-light">
+        <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
+          <Card className="p-6 sm:p-8 max-w-md text-center space-y-4">
+            <PageTitle>Something went wrong</PageTitle>
+            <p className="text-muted">An unexpected error occurred. Please refresh the page.</p>
+            <Button variant="primary" onClick={() => window.location.reload()}>
               Refresh page
-            </button>
-          </div>
+            </Button>
+          </Card>
         </div>
       );
     }

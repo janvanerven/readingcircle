@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { errorMessage, findActiveJob, isProcessing, type ImportInputRow } from '@/lib/importJobs';
 import type { ImportJob, ImportJobCommitResult, ImportJobRow } from '@readingcircle/shared';
 import { ErrorAlert } from './ErrorAlert';
 import { ImportStartForm } from './ImportStartForm';
 import { ImportReviewTable, type RowUpdate } from './ImportReviewTable';
+import { Alert, Button, Card, Loading, SectionTitle } from '@/components/ui';
 
 const POLL_MS = 2000;
 
-const secondaryButton = 'px-4 py-2 border border-warm-gray text-brown hover:bg-warm-gray-light rounded-lg transition-colors text-sm font-medium disabled:opacity-50';
 
 export function ImportJobCard() {
   const { t } = useTranslation();
@@ -165,41 +164,38 @@ export function ImportJobCard() {
   const percent = job && job.total > 0 ? Math.round((job.processed / job.total) * 100) : 0;
 
   return (
-    <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
-      <h2 className="font-serif font-semibold text-brown text-lg">{t('importJob.title')}</h2>
-      <p className="text-sm text-brown-light">{t('importJob.description')}</p>
+    <Card className="space-y-4">
+      <SectionTitle>{t('importJob.title')}</SectionTitle>
+      <p className="text-sm text-muted">{t('importJob.description')}</p>
 
-      {notice && <div role="status" className="bg-cream rounded-lg border border-warm-gray px-4 py-3 text-sm text-brown">{notice}</div>}
+      {notice && <Alert tone="info" role="status">{notice}</Alert>}
       {error && <ErrorAlert message={error} />}
       {pollError && <ErrorAlert message={pollError} />}
 
       {loading ? (
-        <div className="text-brown-light animate-pulse text-sm">{t('common.loading')}</div>
+        <Loading>{t('common.loading')}</Loading>
       ) : result ? (
         <div className="space-y-3">
-          <div role="status" className="bg-sage/10 border border-sage/30 px-4 py-3 rounded-lg text-sm space-y-1">
-            <div className="flex items-center gap-2 text-sage-dark font-medium">
-              <CheckCircle className="w-4 h-4" />
-              {t('importJob.imported', { count: result.imported })}
-            </div>
-            {result.skipped > 0 && <p className="text-brown-light">{t('importJob.leftOut', { count: result.skipped })}</p>}
+          <Alert tone="success">
+            <p className="font-bold">{t('importJob.imported', { count: result.imported })}</p>
+            {result.skipped > 0 && <p className="text-muted mt-1">{t('importJob.leftOut', { count: result.skipped })}</p>}
             {result.errors.length > 0 && (
-              <ul className="list-disc list-inside mt-1 space-y-0.5 text-brown-light">
+              <ul className="list-disc list-inside mt-1 space-y-0.5 text-muted">
                 {result.errors.map((err, i) => (
                   <li key={i}>{t('admin.rowError', { row: err.row, error: err.error })}</li>
                 ))}
               </ul>
             )}
-          </div>
-          <button type="button" onClick={reset} className={secondaryButton}>{t('importJob.startAnother')}</button>
+          </Alert>
+          <Button onClick={reset}>{t('importJob.startAnother')}</Button>
         </div>
       ) : !job ? (
         <ImportStartForm starting={busy} onStart={start} />
       ) : processing ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-brown font-medium">{t('importJob.lookingUp')}</span>
-            <span className="text-brown-light">{t('importJob.progress', { processed: job.processed, total: job.total })}</span>
+            <span className="text-ink font-bold">{t('importJob.lookingUp')}</span>
+            <span className="text-muted">{t('importJob.progress', { processed: job.processed, total: job.total })}</span>
           </div>
           <div
             role="progressbar"
@@ -207,15 +203,15 @@ export function ImportJobCard() {
             aria-valuemin={0}
             aria-valuenow={job.processed}
             aria-valuemax={job.total}
-            className="h-2.5 bg-warm-gray-light rounded-full overflow-hidden"
+            className="h-2 bg-line rounded-full overflow-hidden"
           >
-            <div className="h-full bg-burgundy rounded-full transition-all duration-500" style={{ width: `${percent}%` }} />
+            <div className="h-full bg-primary rounded-full transition-[width] duration-500" style={{ width: `${percent}%` }} />
           </div>
-          <p className="text-xs text-brown-light">{t('importJob.canLeave')}</p>
-          <button type="button" disabled={busy} className={secondaryButton}
+          <p className="text-xs text-muted">{t('importJob.canLeave')}</p>
+          <Button disabled={busy}
             onClick={() => remove(t('importJob.confirmCancel'), t('importJob.cancelled'))}>
             {t('importJob.cancelLookup')}
-          </button>
+          </Button>
         </div>
       ) : job.status === 'review' ? (
         <ImportReviewTable
@@ -231,10 +227,10 @@ export function ImportJobCard() {
         <div className="space-y-3">
           {job.status === 'failed'
             ? <ErrorAlert message={t('importJob.failed')} />
-            : <p role="status" className="text-sm text-brown">{job.status === 'committed' ? t('importJob.alreadyCommitted') : t('importJob.cancelled')}</p>}
-          <button type="button" onClick={reset} className={secondaryButton}>{t('importJob.startAnother')}</button>
+            : <p role="status" className="text-sm text-ink">{job.status === 'committed' ? t('importJob.alreadyCommitted') : t('importJob.cancelled')}</p>}
+          <Button onClick={reset}>{t('importJob.startAnother')}</Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
