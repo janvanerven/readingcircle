@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { BookOpen, ArrowLeft, MessageSquare, Calendar, Pencil, Trash2, X, CheckCircle } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
 import { BookLookupField } from '@/components/import/BookLookupField';
+import { BookComment } from './book/BookComment';
 import { formatDate, meetLabel } from '@/lib/utils';
 import { phaseDotColors, phaseTextColors } from '@/lib/phase-styles';
 import type { BookDetailResponse } from '@readingcircle/shared';
@@ -426,13 +427,8 @@ export function BookDetailPage() {
         {book.comments.length > 0 && (
           <div className="space-y-4 mb-6">
             {book.comments.map(c => (
-              <div key={c.id} className="border-b border-line pb-4">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm font-bold text-ink">{c.username}</span>
-                  <span className="text-xs text-muted">{formatDate(c.createdAt)}</span>
-                </div>
-                <p className="text-sm text-ink whitespace-pre-wrap">{c.content}</p>
-              </div>
+              <BookComment key={c.id} comment={c} onChanged={loadBook}
+                canEdit={c.userId === user?.id} canDelete={c.userId === user?.id || !!user?.isAdmin} />
             ))}
           </div>
         )}

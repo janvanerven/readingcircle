@@ -10,6 +10,7 @@ import { AggregatedRankingSection } from './meet/AggregatedRankingSection';
 import { AvailabilitySection } from './meet/AvailabilitySection';
 import { CandidatesSection } from './meet/CandidatesSection';
 import { SelectedBookSection } from './meet/SelectedBookSection';
+import { MissingDateForm } from './meet/MissingDateForm';
 import { Top5Section } from './meet/Top5Section';
 import { VotingResultsSection } from './meet/VotingResultsSection';
 import { VotingSection } from './meet/VotingSection';
@@ -157,6 +158,9 @@ export function MeetDetailPage() {
                   {meet.selectedDate && <span className="flex items-center gap-1"><Calendar /> {formatDateTime(meet.selectedDate)}</span>}
                 </div>
                 {meet.description && <p className="text-ink mt-3 whitespace-pre-wrap">{meet.description}</p>}
+                {isHostOrAdmin && meet.phase === 'completed' && !meet.selectedDate && (
+                  <MissingDateForm meetId={meet.id} onSaved={loadMeet} />
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {isHostOrAdmin && meet.phase !== 'completed' && meet.phase !== 'cancelled' && (

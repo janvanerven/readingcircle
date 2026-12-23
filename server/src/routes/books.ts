@@ -192,6 +192,7 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
         username: schema.users.username,
         content: schema.bookComments.content,
         createdAt: schema.bookComments.createdAt,
+        updatedAt: schema.bookComments.updatedAt,
       })
       .from(schema.bookComments)
       .leftJoin(schema.users, eq(schema.bookComments.userId, schema.users.id))
@@ -226,11 +227,12 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
 // Create a book
 bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { title, author, year, country, originalLanguage, type, introduction } = req.body;
+    const fields: Record<string, string | undefined> = req.body ?? {};
+    const { title, author, year, country, originalLanguage, type, introduction } = fields;
     if (!title || !author) {
       throw new AppError(400, 'Title and author are required');
     }
-    validateBookFields(req.body);
+    validateBookFields(fields);
 
     const trimmedTitle: string = title.trim();
     const trimmedAuthor: string = author.trim();
@@ -287,11 +289,12 @@ bookRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(403, 'Only the person who added this book or an admin can edit it');
     }
 
-    const { year, country, originalLanguage, type, introduction } = req.body;
-    validateBookFields(req.body);
+    const fields: Record<string, string | undefined> = req.body ?? {};
+    const { year, country, originalLanguage, type, introduction } = fields;
+    validateBookFields(fields);
     // Validated above: title and author are either left out or non-blank text
-    const title: string | undefined = req.body.title?.trim();
-    const author: string | undefined = req.body.author?.trim();
+    const title = fields.title?.trim();
+    const author = fields.author?.trim();
     // Only a change of title or author can create a duplicate; other edits always go through
     const newTitle = title ?? book.title;
     const newAuthor = author ?? book.author;
@@ -404,21 +407,45 @@ bookRoutes.post('/backfill-covers', requireAdmin, async (_req: Request, res: Res
   }
 });
 
-// Fetch/refresh cover for a book — A8: requireAdmin
-bookRoutes.post('/:id/fetch-cover', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+/** The text of a comment from a request body, trimmed. */
+function commentText(value: unknown): string {
+  if (!isNonEmptyString(value) || !value.trim()) throw new AppError(400, 'Comment content is required');
+  if (value.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
+  return value.trim();
+}
+
+function getComment(bookId: string, commentId: string) {
+  const comment = db.select().from(schema.bookComments)
+    .where(and(eq(schema.bookComments.id, commentId), eq(schema.bookComments.bookId, bookId))).get();
+  if (!comment) throw new AppError(404, 'Comment not found');
+  return comment;
+}
+
+// Change a comment: only its author
+bookRoutes.put('/:id/comments/:commentId', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const book = db.select().from(schema.books).where(eq(schema.books.id, req.params.id as string)).get();
-    if (!book) throw new AppError(404, 'Book not found');
+    const comment = getComment(req.params.id as string, req.params.commentId as string);
+    if (comment.userId !== req.user!.id) throw new AppError(403, 'You can only edit your own comments');
 
-    const coverUrl = await fetchCoverUrl(book.title, book.author);
-    if (coverUrl) {
-      db.update(schema.books)
-        .set({ coverUrl })
-        .where(eq(schema.books.id, req.params.id as string))
-        .run();
+    const content = commentText(req.body?.content);
+    const updatedAt = new Date().toISOString();
+    db.update(schema.bookComments).set({ content, updatedAt }).where(eq(schema.bookComments.id, comment.id)).run();
+
+    res.json({ ...comment, username: req.user!.username, content, updatedAt });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Delete a comment: its author, or an admin
+bookRoutes.delete('/:id/comments/:commentId', (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const comment = getComment(req.params.id as string, req.params.commentId as string);
+    if (comment.userId !== req.user!.id && !req.user!.isAdmin) {
+      throw new AppError(403, 'You can only delete your own comments');
     }
-
-    res.json({ coverUrl });
+    db.delete(schema.bookComments).where(eq(schema.bookComments.id, comment.id)).run();
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }
@@ -430,9 +457,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
     const book = db.select().from(schema.books).where(eq(schema.books.id, req.params.id as string)).get();
     if (!book) throw new AppError(404, 'Book not found');
 
-    const { content } = req.body;
-    if (!isNonEmptyString(content) || !content.trim()) throw new AppError(400, 'Comment content is required');
-    if (content.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
+    const content = commentText(req.body?.content);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -441,7 +466,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
       id,
       bookId: req.params.id as string,
       userId: req.user!.id,
-      content: content.trim(),
+      content,
       createdAt: now,
     }).run();
 
@@ -450,8 +475,9 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
       bookId: req.params.id as string,
       userId: req.user!.id,
       username: req.user!.username,
-      content: content.trim(),
+      content,
       createdAt: now,
+      updatedAt: null,
     });
   } catch (err) {
     next(err);
@@ -461,7 +487,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
 // Bulk import books (admin only)
 bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { books: rows } = req.body as { books: Record<string, string>[] };
+    const { books: rows } = (req.body ?? {}) as { books: Record<string, string>[] };
     if (!rows || !Array.isArray(rows)) {
       throw new AppError(400, 'books array is required');
     }

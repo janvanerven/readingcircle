@@ -132,6 +132,10 @@
   "bookDetail.notCandidateYet": "Geen kandidaat in een bijeenkomst",
   "bookDetail.comments": "Reacties ({{count}})",
   "bookDetail.addComment": "Voeg een reactie toe...",
+  "bookDetail.commentEdited": "bewerkt",
+  "bookDetail.editComment": "Reactie bewerken",
+  "bookDetail.deleteComment": "Reactie verwijderen",
+  "bookDetail.confirmDeleteComment": "Deze reactie verwijderen?",
   "bookDetail.bookNotFound": "Boek niet gevonden",
 
   "meets.title": "Bijeenkomsten",
@@ -189,6 +193,9 @@
   "meetDetail.availabilityPoll": "Beschikbaarheidspoll",
   "meetDetail.addDate": "+ Datum toevoegen",
   "meetDetail.selectedDate": "Geselecteerd: {{date}}",
+  "meetDetail.addMissingDate": "Datum toevoegen",
+  "meetDetail.missingDateLabel": "Datum en tijd van de bijeenkomst",
+  "meetDetail.missingDateHint": "Deze bijeenkomst heeft nog geen datum. Die kan één keer worden toegevoegd en daarna niet meer worden gewijzigd.",
   "meetDetail.dateColumn": "Datum",
   "meetDetail.yourVote": "Jouw stem",
   "meetDetail.available": "Beschikbaar",
@@ -285,6 +292,12 @@
   "admin.inviteLinkNote": "E-mail is niet ingesteld, dus je moet deze link zelf delen.",
   "admin.inviteEmailFailedNote": "De uitnodigingsmail kon niet worden verzonden. Deel deze link zelf en controleer de e-mailinstellingen.",
   "admin.expired": "Verlopen",
+  "admin.resendInvitation": "Opnieuw versturen",
+  "admin.resendInvitationTo": "De uitnodiging voor {{email}} opnieuw versturen",
+  "admin.withdrawInvitation": "Intrekken",
+  "admin.withdrawInvitationFor": "De uitnodiging voor {{email}} intrekken",
+  "admin.confirmWithdrawInvitation": "De uitnodiging voor {{email}} intrekken? De link die is verstuurd werkt dan niet meer.",
+  "admin.invitationResent": "Er is een nieuwe uitnodiging onderweg naar {{email}}. De eerdere link werkt niet meer.",
   "admin.copyLink": "Link kopiëren",
   "admin.linkCopied": "Gekopieerd",
   "admin.resetLink": "Link maken om het wachtwoord te herstellen",
@@ -425,5 +438,9 @@
   "bookLookup.noResults": "Geen resultaten gevonden.",
   "bookLookup.unavailable": "Opzoeken is nu niet beschikbaar. Je kunt de gegevens zelf invullen.",
   "bookLookup.rateLimited": "Te vaak opgezocht. Wacht even en probeer het opnieuw.",
-  "bookLookup.helper": "Een resultaat kiezen vervangt de titel. Auteur, jaar en oorspronkelijke taal worden alleen ingevuld als ze leeg zijn."
+  "bookLookup.helper": "Een resultaat kiezen vervangt de titel. Auteur, jaar en oorspronkelijke taal worden alleen ingevuld als ze leeg zijn.",
+
+  "notFound.title": "Pagina niet gevonden",
+  "notFound.text": "Op dit adres staat niets. De link is misschien oud, of verkeerd getypt.",
+  "notFound.home": "Terug naar home"
 }

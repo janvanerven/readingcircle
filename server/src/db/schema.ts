@@ -46,6 +46,8 @@ export const bookComments = sqliteTable('book_comments', {
   userId: text('user_id').notNull().references(() => users.id),
   content: text('content').notNull(),
   createdAt: text('created_at').notNull(),
+  /** Set when the author changed the text afterwards. */
+  updatedAt: text('updated_at'),
 });
 
 export const meets = sqliteTable('meets', {

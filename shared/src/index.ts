@@ -43,6 +43,8 @@ export interface BookCommentResponse {
   username: string;
   content: string;
   createdAt: string;
+  /** Set when the author changed the text afterwards. */
+  updatedAt: string | null;
 }
 
 export interface MeetSummary {

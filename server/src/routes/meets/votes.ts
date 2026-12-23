@@ -1,11 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import { db, schema, sqlite } from '../../db';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
+import { idField, listOf, parseBody, z } from '../../utils/body';
 import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
-import { isNonEmptyString } from '../../utils/validation';
 import { getTopCandidateBookIds, isHostOrAdmin } from './shared';
+
+const POINTS_MESSAGE = 'Each vote must have a non-negative integer for points';
 
 /** Blind point voting on the candidates, the reveal and tie-breaking. */
 export const voteRoutes = Router();
@@ -18,18 +20,12 @@ voteRoutes.post('/:id/votes', (req: Request, res: Response, next: NextFunction) 
     if (meet.phase !== 'voting') throw new AppError(400, 'Voting is only allowed during the voting phase');
     if (meet.votingPointsRevealed) throw new AppError(400, 'Votes cannot be changed after scores are revealed');
 
-    const { votes } = req.body as { votes: { candidateId: string; points: number }[] };
-    if (!votes || !Array.isArray(votes)) throw new AppError(400, 'votes array is required');
-
-    // Validate each vote has a non-negative integer for points
-    for (const vote of votes) {
-      if (!vote || typeof vote !== 'object' || !isNonEmptyString(vote.candidateId)) {
-        throw new AppError(400, 'Each vote requires a candidateId');
-      }
-      if (!Number.isInteger(vote.points) || vote.points < 0) {
-        throw new AppError(400, 'Each vote must have a non-negative integer for points');
-      }
-    }
+    const { votes } = parseBody(req, {
+      votes: listOf({
+        candidateId: idField('Each vote requires a candidateId'),
+        points: z.number({ error: POINTS_MESSAGE }).int(POINTS_MESSAGE).min(0, POINTS_MESSAGE),
+      }, 'votes array is required', 'Each vote requires a candidateId'),
+    });
 
     // Check for duplicate candidateIds
     const candidateIds = new Set(votes.map(v => v.candidateId));
@@ -83,36 +79,6 @@ voteRoutes.post('/:id/votes', (req: Request, res: Response, next: NextFunction) 
   }
 });
 
-// Vote status
-voteRoutes.get('/:id/votes/status', (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const allUsers = db.select({ id: schema.users.id, username: schema.users.username })
-      .from(schema.users)
-      .where(and(
-        eq(schema.users.isTemporary, false),
-        // Removed members are only listed where they voted
-        sql`(${schema.users.disabledAt} IS NULL OR ${schema.users.id} IN (SELECT user_id FROM meet_candidate_votes WHERE meet_id = ${req.params.id as string}))`,
-      ))
-      .all();
-
-    const usersWhoVoted = db
-      .select({ userId: schema.meetCandidateVotes.userId })
-      .from(schema.meetCandidateVotes)
-      .where(eq(schema.meetCandidateVotes.meetId, req.params.id as string))
-      .all();
-
-    const votedUserIds = new Set(usersWhoVoted.map(v => v.userId));
-
-    res.json(allUsers.map(u => ({
-      userId: u.id,
-      username: u.username,
-      hasVoted: votedUserIds.has(u.id),
-    })));
-  } catch (err) {
-    next(err);
-  }
-});
-
 // Reveal scores
 voteRoutes.post('/:id/votes/reveal', (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -150,8 +116,7 @@ voteRoutes.post('/:id/candidates/resolve-tie', (req: Request, res: Response, nex
     if (meet.phase !== 'voting') throw new AppError(400, 'Ties can only be resolved during the voting phase');
     if (!meet.votingPointsRevealed) throw new AppError(400, 'Scores must be revealed before resolving a tie');
 
-    const { bookId } = req.body;
-    if (!isNonEmptyString(bookId)) throw new AppError(400, 'bookId is required');
+    const { bookId } = parseBody(req, { bookId: idField('bookId is required') });
 
     // Validate bookId is a candidate in this meet
     const candidate = db.select().from(schema.meetCandidates)

@@ -1,17 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../db';
-import { AppError } from '../../middleware/error';
 
 export function isHostOrAdmin(meet: { hostId: string }, userId: string, isAdmin: boolean): boolean {
   return meet.hostId === userId || isAdmin;
-}
-
-// Request bodies are untyped JSON: anything but text, null or nothing is a client error
-export function optionalText(value: unknown, name: string, maxLength: number): string | null | undefined {
-  if (value === undefined || value === null) return value;
-  if (typeof value !== 'string') throw new AppError(400, `${name} must be text`);
-  if (value.length > maxLength) throw new AppError(400, `${name} must be under ${maxLength} characters`);
-  return value;
 }
 
 export function getMeetLabel(hostUsername: string, selectedBookTitle: string | null): string {
