@@ -8,5 +8,6 @@ export { EmptyState } from './EmptyState';
 export { FilterTab, FilterTabs } from './FilterTabs';
 export { Input, Label, Select, Textarea, controlClass } from './Field';
 export { LinkRow, RowList } from './List';
+export { SignInPortrait } from './Mascot';
 export { tableClass } from './Table';
 export { Loading, PageTitle, SectionTitle, TextLink } from './Text';

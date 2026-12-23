@@ -127,7 +127,7 @@ export function MeetsPage() {
       )}
 
       {groupedMeets.length === 0 ? (
-        <EmptyState icon={Calendar}>{t('meets.noMeetsYet')}</EmptyState>
+        <EmptyState icon={Calendar} scene="quay">{t('meets.noMeetsYet')}</EmptyState>
       ) : (
         groupedMeets.map(group => (
           <div key={group.phase}>

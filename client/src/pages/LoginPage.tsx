@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
 import { useTranslation } from 'react-i18next';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { Alert, AppIcon, Button, Card, Input, Label, PageTitle, TextLink } from '@/components/ui';
+import { Alert, Button, Card, Input, Label, PageTitle, SignInPortrait, TextLink } from '@/components/ui';
 
 export function LoginPage() {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ export function LoginPage() {
     <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <AppIcon className="size-14 mx-auto mb-4" />
+          <SignInPortrait className="mx-auto mb-5" />
           <PageTitle>{t('auth.readingCircle')}</PageTitle>
           <p className="text-muted mt-2">{t('auth.welcomeBack')}</p>
         </div>

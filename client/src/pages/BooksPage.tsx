@@ -298,7 +298,9 @@ export function BooksPage() {
 
       {/* Book list */}
       {displayedBooks.length === 0 ? (
-        <EmptyState icon={BookOpen}>{books.length === 0 ? t('books.noBooksYet') : t('books.noMatchingBooks')}</EmptyState>
+        <EmptyState icon={BookOpen} scene={books.length === 0 ? 'terrace' : undefined}>
+          {books.length === 0 ? t('books.noBooksYet') : t('books.noMatchingBooks')}
+        </EmptyState>
       ) : (
         <RowList>
           {displayedBooks.map(book => (

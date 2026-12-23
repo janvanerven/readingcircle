@@ -100,7 +100,7 @@ export function DashboardPage() {
           </TextLink>
         </div>
         {activeMeets.length === 0 ? (
-          <EmptyState icon={Calendar}>
+          <EmptyState icon={Calendar} scene="quay">
             <p>{t('dashboard.noActiveMeets')}</p>
             <TextLink to="/meets" className="text-sm mt-2 inline-block">
               {t('dashboard.createOne')}

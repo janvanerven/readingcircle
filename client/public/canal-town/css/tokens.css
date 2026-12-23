@@ -268,3 +268,27 @@
   --ct-line: color-mix(in srgb,var(--ct-text) 17%,var(--ct-canvas));
   --ct-error: #FFAAA5;
 }
+.ct[data-app="vaultwarden"] {
+  --ct-canvas: #FDFDFB;
+  --ct-surface: #FFFFFF;
+  --ct-text: #21262B;
+  --ct-primary: #963A22;
+  --ct-on-primary: #FFFFFF;
+  --ct-accent: #8C7348;
+  --ct-muted: #58616B;
+  --ct-edge: #83878B;
+  --ct-line: #DEDFDF;
+  --ct-error: #AE2C31;
+}
+.ct[data-app="vaultwarden"][data-mode="dark"] {
+  --ct-canvas: #21130E;
+  --ct-surface: #36211A;
+  --ct-text: #FFF4EF;
+  --ct-primary: #FFAE91;
+  --ct-on-primary: #21130E;
+  --ct-accent: #E3C39A;
+  --ct-muted: color-mix(in srgb,var(--ct-text) 74%,var(--ct-canvas));
+  --ct-edge: color-mix(in srgb,var(--ct-text) 57%,var(--ct-canvas));
+  --ct-line: color-mix(in srgb,var(--ct-text) 17%,var(--ct-canvas));
+  --ct-error: #FFAAA5;
+}
