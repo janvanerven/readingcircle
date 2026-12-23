@@ -3,9 +3,11 @@ import { randomUUID } from 'crypto';
 import { db, schema, sqlite } from '../../db';
 import { eq, and } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
+import { idField, isoDate, listOf, parseBody, z } from '../../utils/body';
 import { type AvailabilityStatus } from '@readingcircle/shared';
-import { isNonEmptyString, isValidAvailability, isValidIsoDate } from '../../utils/validation';
 import { isHostOrAdmin } from './shared';
+
+const AVAILABILITY_STATUSES = ['available', 'not_available', 'maybe', 'no_response'] as const satisfies readonly AvailabilityStatus[];
 
 /** Date options and the availability poll. */
 export const dateRoutes = Router();
@@ -20,12 +22,7 @@ dateRoutes.post('/:id/date-options', (req: Request, res: Response, next: NextFun
       throw new AppError(403, 'Only the host or an admin can add date options');
     }
 
-    const { dateTime } = req.body;
-    if (!dateTime) throw new AppError(400, 'dateTime is required');
-    // B6: Validate dateTime
-    if (!isValidIsoDate(dateTime)) {
-      throw new AppError(400, 'Invalid date/time value');
-    }
+    const { dateTime } = parseBody(req, { dateTime: isoDate });
 
     const id = randomUUID();
     db.insert(schema.meetDateOptions).values({
@@ -79,17 +76,14 @@ dateRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
     if (!meet) throw new AppError(404, 'Meet not found');
     if (meet.phase !== 'voting') throw new AppError(400, 'Availability voting is only allowed during the voting phase');
 
-    const { votes } = req.body as { votes: { dateOptionId: string; availability: string }[] };
-    if (!votes || !Array.isArray(votes)) throw new AppError(400, 'votes array is required');
-
-    for (const vote of votes) {
-      if (!vote || typeof vote !== 'object' || !isNonEmptyString(vote.dateOptionId)) {
-        throw new AppError(400, 'Each vote requires a dateOptionId');
-      }
-      if (!isValidAvailability(vote.availability)) {
-        throw new AppError(400, 'Invalid availability value. Must be: available, not_available, maybe, or no_response');
-      }
-    }
+    const { votes } = parseBody(req, {
+      votes: listOf({
+        dateOptionId: idField('Each vote requires a dateOptionId'),
+        availability: z.enum(AVAILABILITY_STATUSES, {
+          error: 'Invalid availability value. Must be: available, not_available, maybe, or no_response',
+        }),
+      }, 'votes array is required', 'Each vote requires a dateOptionId'),
+    });
 
     // Validate all dateOptionIds belong to this meet
     const validOptionIds = new Set(
@@ -118,7 +112,7 @@ dateRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
 
         if (existing) {
           db.update(schema.meetDateVotes)
-            .set({ availability: vote.availability as AvailabilityStatus })
+            .set({ availability: vote.availability })
             .where(eq(schema.meetDateVotes.id, existing.id))
             .run();
         } else {
@@ -126,7 +120,7 @@ dateRoutes.put('/:id/date-votes', (req: Request, res: Response, next: NextFuncti
             id: randomUUID(),
             dateOptionId: vote.dateOptionId,
             userId: req.user!.id,
-            availability: vote.availability as AvailabilityStatus,
+            availability: vote.availability,
           }).run();
         }
       }
@@ -151,8 +145,7 @@ dateRoutes.post('/:id/date-options/select', (req: Request, res: Response, next: 
       throw new AppError(400, `The date of a ${meet.phase} meet cannot be changed`);
     }
 
-    const { dateOptionId } = req.body;
-    if (!isNonEmptyString(dateOptionId)) throw new AppError(400, 'dateOptionId is required');
+    const { dateOptionId } = parseBody(req, { dateOptionId: idField('dateOptionId is required') });
 
     // A3: Scope lookup to this meet to prevent IDOR
     const option = db.select().from(schema.meetDateOptions).where(and(

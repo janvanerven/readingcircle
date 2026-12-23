@@ -3,7 +3,8 @@ import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/
 import { createInvitation, resendInvitation, revokeInvitation } from '../services/auth';
 import { db, schema } from '../db';
 import { eq } from 'drizzle-orm';
-import { isValidEmail, isNonEmptyString } from '../utils/validation';
+import { isValidEmail } from '../utils/validation';
+import { parseBody, text } from '../utils/body';
 
 export const invitationRoutes = Router();
 
@@ -13,11 +14,7 @@ invitationRoutes.use(requireSetupComplete);
 // Create invitation (admin only)
 invitationRoutes.post('/', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { email } = req.body;
-    if (!isNonEmptyString(email) || !isValidEmail(email)) {
-      res.status(400).json({ error: 'A valid email address is required' });
-      return;
-    }
+    const { email } = parseBody(req, { email: text.refine(isValidEmail) }, 'A valid email address is required');
     const result = await createInvitation(email, req.user!.id);
     res.status(201).json(result);
   } catch (err) {

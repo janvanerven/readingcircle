@@ -3,9 +3,17 @@ import { randomUUID } from 'crypto';
 import { db, schema, sqlite } from '../../db';
 import { eq, and, sql, inArray } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
-import { isNonEmptyString, isValidIsoDate } from '../../utils/validation';
+import type { MeetPhase } from '@readingcircle/shared';
+import { idField, isoDate, optionalText, parseBody, z } from '../../utils/body';
 import { sendVotingOpenedEmail, sendBookSelectedEmail } from '../../services/email';
-import { getMeetLabel, isHostOrAdmin, optionalText } from './shared';
+import { getMeetLabel, isHostOrAdmin } from './shared';
+
+const MEET_PHASES = ['draft', 'voting', 'reading', 'completed', 'cancelled'] as const satisfies readonly MeetPhase[];
+
+const MEET_TEXT_FIELDS = {
+  location: optionalText('Location', 500),
+  description: optionalText('Description', 2000),
+};
 
 /** A meet itself: list, detail, create, edit, move between phases, delete. */
 export const coreRoutes = Router();
@@ -234,8 +242,7 @@ coreRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
 // Create a meet
 coreRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const location = optionalText(req.body.location, 'Location', 500);
-    const description = optionalText(req.body.description, 'Description', 2000);
+    const { location, description } = parseBody(req, MEET_TEXT_FIELDS);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -279,36 +286,33 @@ coreRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(403, 'Only the host or an admin can update this meet');
     }
 
-    const { hostId, selectedDate } = req.body;
+    const changes: Record<string, unknown> = req.body ?? {};
     // The book is only chosen through candidates/select or candidates/resolve-tie
-    if (req.body.selectedBookId !== undefined) {
+    if (changes.selectedBookId !== undefined) {
       throw new AppError(400, 'Use the candidate selection to choose a book');
     }
+    const { hostId, selectedDate, location, description } = parseBody(req, {
+      hostId: idField('Invalid host user').optional(),
+      selectedDate: isoDate.nullable().optional(),
+      ...MEET_TEXT_FIELDS,
+    });
     const isClosed = meet.phase === 'completed' || meet.phase === 'cancelled';
     // One exception: a completed meet without a date (an imported one) can still be given its date
     const addsMissingDate = meet.phase === 'completed' && !meet.selectedDate
-      && typeof selectedDate === 'string' && Object.keys(req.body).every(key => key === 'selectedDate');
+      && typeof selectedDate === 'string' && Object.keys(changes).every(key => key === 'selectedDate');
     if (isClosed && !addsMissingDate) {
       throw new AppError(400, `A ${meet.phase} meet can no longer be edited`);
     }
     if (meet.phase === 'reading' && selectedDate === null) {
       throw new AppError(400, 'A meet in the reading phase must keep a date');
     }
-    // B6: Input validation
-    const location = optionalText(req.body.location, 'Location', 500);
-    const description = optionalText(req.body.description, 'Description', 2000);
     const now = new Date().toISOString();
 
     if (hostId !== undefined) {
-      if (!isNonEmptyString(hostId)) throw new AppError(400, 'Invalid host user');
       const hostUser = db.select({ id: schema.users.id }).from(schema.users)
         .where(and(eq(schema.users.id, hostId), eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`)).get();
       if (!hostUser) throw new AppError(400, 'Invalid host user');
     }
-    if (selectedDate !== undefined && selectedDate !== null && !isValidIsoDate(selectedDate)) {
-      throw new AppError(400, 'Invalid date/time value');
-    }
-
     db.update(schema.meets)
       .set({
         ...(hostId !== undefined && { hostId }),
@@ -330,7 +334,7 @@ coreRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
 coreRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) => {
   try {
     const meetId = req.params.id as string;
-    const { phase } = req.body;
+    const { phase } = parseBody(req, { phase: z.enum(MEET_PHASES) }, 'Invalid phase');
 
     const result = sqlite.transaction(() => {
       const meet = db.select().from(schema.meets).where(eq(schema.meets.id, meetId)).get();

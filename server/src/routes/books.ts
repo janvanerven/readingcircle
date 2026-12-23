@@ -227,11 +227,12 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
 // Create a book
 bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { title, author, year, country, originalLanguage, type, introduction } = req.body;
+    const fields: Record<string, string | undefined> = req.body ?? {};
+    const { title, author, year, country, originalLanguage, type, introduction } = fields;
     if (!title || !author) {
       throw new AppError(400, 'Title and author are required');
     }
-    validateBookFields(req.body);
+    validateBookFields(fields);
 
     const trimmedTitle: string = title.trim();
     const trimmedAuthor: string = author.trim();
@@ -288,11 +289,12 @@ bookRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(403, 'Only the person who added this book or an admin can edit it');
     }
 
-    const { year, country, originalLanguage, type, introduction } = req.body;
-    validateBookFields(req.body);
+    const fields: Record<string, string | undefined> = req.body ?? {};
+    const { year, country, originalLanguage, type, introduction } = fields;
+    validateBookFields(fields);
     // Validated above: title and author are either left out or non-blank text
-    const title: string | undefined = req.body.title?.trim();
-    const author: string | undefined = req.body.author?.trim();
+    const title = fields.title?.trim();
+    const author = fields.author?.trim();
     // Only a change of title or author can create a duplicate; other edits always go through
     const newTitle = title ?? book.title;
     const newAuthor = author ?? book.author;
@@ -425,7 +427,7 @@ bookRoutes.put('/:id/comments/:commentId', (req: Request, res: Response, next: N
     const comment = getComment(req.params.id as string, req.params.commentId as string);
     if (comment.userId !== req.user!.id) throw new AppError(403, 'You can only edit your own comments');
 
-    const content = commentText(req.body.content);
+    const content = commentText(req.body?.content);
     const updatedAt = new Date().toISOString();
     db.update(schema.bookComments).set({ content, updatedAt }).where(eq(schema.bookComments.id, comment.id)).run();
 
@@ -455,7 +457,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
     const book = db.select().from(schema.books).where(eq(schema.books.id, req.params.id as string)).get();
     if (!book) throw new AppError(404, 'Book not found');
 
-    const content = commentText(req.body.content);
+    const content = commentText(req.body?.content);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -485,7 +487,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
 // Bulk import books (admin only)
 bookRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { books: rows } = req.body as { books: Record<string, string>[] };
+    const { books: rows } = (req.body ?? {}) as { books: Record<string, string>[] };
     if (!rows || !Array.isArray(rows)) {
       throw new AppError(400, 'books array is required');
     }

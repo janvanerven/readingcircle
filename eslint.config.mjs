@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 // Correctness rules only; formatting is not linted
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'data/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'data/**', '.claude/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

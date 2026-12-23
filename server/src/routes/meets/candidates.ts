@@ -3,8 +3,8 @@ import { randomUUID } from 'crypto';
 import { db, schema } from '../../db';
 import { eq, and } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
-import { isNonEmptyString } from '../../utils/validation';
-import { getTopCandidateBookIds, isHostOrAdmin, optionalText } from './shared';
+import { idField, optionalText, parseBody } from '../../utils/body';
+import { getTopCandidateBookIds, isHostOrAdmin } from './shared';
 
 /** The books a meet chooses from. */
 export const candidateRoutes = Router();
@@ -19,10 +19,10 @@ candidateRoutes.post('/:id/candidates', (req: Request, res: Response, next: Next
       throw new AppError(403, 'Only the host or an admin can add candidates');
     }
 
-    const { bookId } = req.body;
-    if (!isNonEmptyString(bookId)) throw new AppError(400, 'bookId is required');
-    // B6: Validate motivation length
-    const motivation = optionalText(req.body.motivation, 'Motivation', 2000);
+    const { bookId, motivation } = parseBody(req, {
+      bookId: idField('bookId is required'),
+      motivation: optionalText('Motivation', 2000),
+    });
 
     const book = db.select().from(schema.books).where(eq(schema.books.id, bookId)).get();
     if (!book) throw new AppError(404, 'Book not found');
@@ -119,11 +119,8 @@ candidateRoutes.post('/:id/candidates/select', (req: Request, res: Response, nex
       throw new AppError(403, 'Only the host or an admin can select a book');
     }
 
-    const { bookId } = req.body;
-    if (!bookId) throw new AppError(400, 'bookId is required');
-    const book = typeof bookId === 'string'
-      ? db.select({ id: schema.books.id }).from(schema.books).where(eq(schema.books.id, bookId)).get()
-      : undefined;
+    const { bookId } = parseBody(req, { bookId: idField('bookId is required') });
+    const book = db.select({ id: schema.books.id }).from(schema.books).where(eq(schema.books.id, bookId)).get();
     if (!book) throw new AppError(400, 'Invalid selected book');
 
     const candidates = db.select().from(schema.meetCandidates)

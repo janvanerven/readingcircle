@@ -238,8 +238,28 @@ describe('malformed requests', () => {
     ];
     for (const res of await Promise.all(requests)) expect(res.status).toBe(400);
 
+    // No body at all
+    const empty = [
+      call(app, 'post', '/api/meets/import', admin),
+      call(app, 'post', '/api/books/import', admin),
+      call(app, 'post', '/api/books', host),
+      call(app, 'post', `${meet.url}/phase`, host),
+      call(app, 'post', `${meet.url}/candidates`, host),
+      call(app, 'post', `${meet.url}/date-options`, host),
+      call(app, 'post', `/api/books/${books[0]}/comments`, host),
+      call(app, 'post', '/api/auth/login'),
+    ];
+    for (const res of await Promise.all(empty)) expect(res.status).toBe(400);
+    expect((await call(app, 'post', `${meet.url}/phase`, host).send({ phase: 'paused' })).body.error).toBe('Invalid phase');
+    expect((await call(app, 'put', meet.url, host)).status).toBe(200);
+
     await meet.addCandidate(books[1]!);
     await meet.phase('voting');
+    const points = (value: unknown) => call(app, 'post', `${meet.url}/votes`, host).send({ votes: [{ candidateId, points: value }] });
+    for (const value of [-1, 1.5, '15', null]) {
+      expect((await points(value)).body.error).toBe('Each vote must have a non-negative integer for points');
+    }
+    expect((await call(app, 'post', `${meet.url}/votes`, host).send({})).body.error).toBe('votes array is required');
     expect((await call(app, 'post', `${meet.url}/votes`, host).send({ votes: [null] })).status).toBe(400);
     expect((await call(app, 'put', `${meet.url}/date-votes`, host).send({ votes: [null] })).status).toBe(400);
     expect((await meet.vote(host, [{ candidateId, points: 15 }])).status).toBe(200);
