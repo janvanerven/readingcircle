@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import { db, schema, sqlite } from '../../db';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
 import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
 import { isNonEmptyString } from '../../utils/validation';
@@ -78,36 +78,6 @@ voteRoutes.post('/:id/votes', (req: Request, res: Response, next: NextFunction) 
 
     submitVotes();
     res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Vote status
-voteRoutes.get('/:id/votes/status', (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const allUsers = db.select({ id: schema.users.id, username: schema.users.username })
-      .from(schema.users)
-      .where(and(
-        eq(schema.users.isTemporary, false),
-        // Removed members are only listed where they voted
-        sql`(${schema.users.disabledAt} IS NULL OR ${schema.users.id} IN (SELECT user_id FROM meet_candidate_votes WHERE meet_id = ${req.params.id as string}))`,
-      ))
-      .all();
-
-    const usersWhoVoted = db
-      .select({ userId: schema.meetCandidateVotes.userId })
-      .from(schema.meetCandidateVotes)
-      .where(eq(schema.meetCandidateVotes.meetId, req.params.id as string))
-      .all();
-
-    const votedUserIds = new Set(usersWhoVoted.map(v => v.userId));
-
-    res.json(allUsers.map(u => ({
-      userId: u.id,
-      username: u.username,
-      hasVoted: votedUserIds.has(u.id),
-    })));
   } catch (err) {
     next(err);
   }

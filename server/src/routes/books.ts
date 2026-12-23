@@ -405,27 +405,6 @@ bookRoutes.post('/backfill-covers', requireAdmin, async (_req: Request, res: Res
   }
 });
 
-// Fetch/refresh cover for a book — A8: requireAdmin
-bookRoutes.post('/:id/fetch-cover', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const book = db.select().from(schema.books).where(eq(schema.books.id, req.params.id as string)).get();
-    if (!book) throw new AppError(404, 'Book not found');
-
-    const coverUrl = await fetchCoverUrl(book.title, book.author);
-    if (coverUrl) {
-      db.update(schema.books)
-        .set({ coverUrl })
-        .where(eq(schema.books.id, req.params.id as string))
-        .run();
-    }
-
-    res.json({ coverUrl });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Add comment
 /** The text of a comment from a request body, trimmed. */
 function commentText(value: unknown): string {
   if (!isNonEmptyString(value) || !value.trim()) throw new AppError(400, 'Comment content is required');
@@ -470,6 +449,7 @@ bookRoutes.delete('/:id/comments/:commentId', (req: Request, res: Response, next
   }
 });
 
+// Add comment
 bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunction) => {
   try {
     const book = db.select().from(schema.books).where(eq(schema.books.id, req.params.id as string)).get();

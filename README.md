@@ -256,4 +256,4 @@ The repository includes a GitHub Actions workflow (`.github/workflows/docker-pub
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
