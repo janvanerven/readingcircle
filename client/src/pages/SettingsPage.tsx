@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth, type AuthUser } from '@/lib/auth';
 import { api } from '@/lib/api';
-import { Settings, User, Lock, Globe, Mail } from 'lucide-react';
+import { Settings, User, Lock, Globe, Mail, SunMoon, Sun, Moon, Monitor } from 'lucide-react';
 import { PASSWORD_REQUIREMENTS, USERNAME_REQUIREMENTS } from '@readingcircle/shared';
-import { Alert, Button, Card, Input, Label, PageTitle, SectionTitle, Select } from '@/components/ui';
+import { getDensity, getThemeChoice, setDensity, setThemeChoice, type Density, type ThemeChoice } from '@/lib/theme';
+import { Alert, Button, Card, ChoiceGroup, Input, Label, PageTitle, SectionTitle, Select } from '@/components/ui';
 
 export function SettingsPage() {
   const { user, updateUser } = useAuth();
@@ -35,6 +36,9 @@ export function SettingsPage() {
   // Language
   const [languageSaving, setLanguageSaving] = useState(false);
 
+  // Appearance: kept on this device, not on the account
+  const [themeChoice, setThemeChoiceState] = useState<ThemeChoice>(getThemeChoice);
+  const [density, setDensityState] = useState<Density>(getDensity);
 
   const handleUsernameChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -298,6 +302,39 @@ export function SettingsPage() {
             <option value="en">{t('settings.english')}</option>
             <option value="nl">{t('settings.dutch')}</option>
           </Select>
+        </div>
+      </Card>
+
+      {/* Appearance */}
+      <Card className="space-y-4">
+        <SectionTitle className="flex items-center gap-2">
+          <SunMoon className="text-primary" />
+          {t('settings.appearance')}
+        </SectionTitle>
+        <p className="text-sm text-muted">{t('settings.appearanceNote')}</p>
+        <ChoiceGroup
+          legend={t('settings.theme')}
+          name="settings-theme"
+          value={themeChoice}
+          onChange={choice => { setThemeChoice(choice); setThemeChoiceState(choice); }}
+          choices={[
+            { value: 'system', label: t('settings.themeSystem'), icon: Monitor },
+            { value: 'light', label: t('settings.themeLight'), icon: Sun },
+            { value: 'dark', label: t('settings.themeDark'), icon: Moon },
+          ]}
+        />
+        <div>
+          <ChoiceGroup
+            legend={t('settings.density')}
+            name="settings-density"
+            value={density}
+            onChange={choice => { setDensity(choice); setDensityState(choice); }}
+            choices={[
+              { value: 'compact', label: t('settings.densityCompact') },
+              { value: 'roomy', label: t('settings.densityRoomy') },
+            ]}
+          />
+          <p className="text-xs text-muted mt-1.5">{t('settings.densityNote')}</p>
         </div>
       </Card>
     </div>

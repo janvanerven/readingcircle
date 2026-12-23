@@ -6,6 +6,9 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
 import './i18n';
 import './index.css';
+import { watchSystemTheme } from '@/lib/theme';
+
+watchSystemTheme();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
