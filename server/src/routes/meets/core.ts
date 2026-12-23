@@ -285,7 +285,10 @@ coreRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(400, 'Use the candidate selection to choose a book');
     }
     const isClosed = meet.phase === 'completed' || meet.phase === 'cancelled';
-    if (isClosed) {
+    // One exception: a completed meet without a date (an imported one) can still be given its date
+    const addsMissingDate = meet.phase === 'completed' && !meet.selectedDate
+      && typeof selectedDate === 'string' && Object.keys(req.body).every(key => key === 'selectedDate');
+    if (isClosed && !addsMissingDate) {
       throw new AppError(400, `A ${meet.phase} meet can no longer be edited`);
     }
     if (meet.phase === 'reading' && selectedDate === null) {

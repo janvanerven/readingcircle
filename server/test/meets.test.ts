@@ -205,6 +205,25 @@ describe('dates', () => {
   });
 });
 
+describe('an imported meet', () => {
+  it('can be given the date it lacks, once', async () => {
+    const imported = await call(app, 'post', '/api/meets/import', admin)
+      .send({ meets: [{ sequence: '900', host: 'host', book: 'A' }] });
+    expect(imported.body.imported).toBe(1);
+    const list = (await call(app, 'get', '/api/meets', admin)).body as { id: string; phase: string; selectedDate: string | null }[];
+    const meet = list.find(m => m.phase === 'completed' && !m.selectedDate)!;
+    const edit = (token: string, body: object) => call(app, 'put', `/api/meets/${meet.id}`, token).send(body);
+
+    expect((await edit(member, { selectedDate: '2019-05-01T19:00' })).status).toBe(403);
+    expect((await edit(host, { selectedDate: '2019-05-01T19:00', location: 'Somewhere' })).status).toBe(400);
+    expect((await edit(host, { selectedDate: 'last spring' })).status).toBe(400);
+    expect((await edit(host, { selectedDate: '2019-05-01T19:00' })).status).toBe(200);
+    expect((await call(app, 'get', `/api/meets/${meet.id}`, admin)).body.selectedDate).toBe('2019-05-01T19:00');
+    // With a date it is as closed as any other completed meet
+    expect((await edit(admin, { selectedDate: '2019-06-01T19:00' })).status).toBe(400);
+  });
+});
+
 describe('malformed requests', () => {
   it('are refused instead of crashing', async () => {
     const meet = await createMeet();

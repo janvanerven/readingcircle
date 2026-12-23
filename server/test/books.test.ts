@@ -61,6 +61,32 @@ describe('adding and editing', () => {
     expect((await call(app, 'post', url, ann).send({ content: 5 })).status).toBe(400);
     expect((await call(app, 'post', url, ann).send({ content: ' Good. ' })).body.content).toBe('Good.');
   });
+
+  it('lets the author change a comment, and the author or an admin delete it', async () => {
+    const created = await call(app, 'post', '/api/books', ann).send({ title: 'Paradise', author: 'Toni Morrison' });
+    const bookUrl = `/api/books/${created.body.id}`;
+    const comment = (await call(app, 'post', `${bookUrl}/comments`, ann).send({ content: 'Frist!' })).body;
+    expect(comment.updatedAt).toBeNull();
+    const url = `${bookUrl}/comments/${comment.id}`;
+
+    expect((await call(app, 'put', url, bob).send({ content: 'Hijacked' })).status).toBe(403);
+    expect((await call(app, 'put', url, ann).send({ content: '  ' })).status).toBe(400);
+    const edited = await call(app, 'put', url, ann).send({ content: ' First! ' });
+    expect(edited.body).toMatchObject({ id: comment.id, content: 'First!', createdAt: comment.createdAt });
+    expect(edited.body.updatedAt).toEqual(expect.any(String));
+    expect((await call(app, 'get', bookUrl, bob)).body.comments)
+      .toEqual([expect.objectContaining({ content: 'First!', updatedAt: edited.body.updatedAt })]);
+
+    // Not reachable through another book
+    const other = await call(app, 'post', '/api/books', ann).send({ title: 'Love', author: 'Toni Morrison' });
+    expect((await call(app, 'delete', `/api/books/${other.body.id}/comments/${comment.id}`, ann)).status).toBe(404);
+
+    expect((await call(app, 'delete', url, bob)).status).toBe(403);
+    expect((await call(app, 'delete', url, ann)).status).toBe(200);
+    const second = (await call(app, 'post', `${bookUrl}/comments`, ann).send({ content: 'Again' })).body;
+    expect((await call(app, 'delete', `${bookUrl}/comments/${second.id}`, adminToken)).status).toBe(200);
+    expect((await call(app, 'get', bookUrl, bob)).body.comments).toEqual([]);
+  });
 });
 
 describe('bulk import', () => {

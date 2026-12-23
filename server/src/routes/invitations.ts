@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
-import { createInvitation } from '../services/auth';
+import { createInvitation, resendInvitation, revokeInvitation } from '../services/auth';
 import { db, schema } from '../db';
 import { eq } from 'drizzle-orm';
 import { isValidEmail, isNonEmptyString } from '../utils/validation';
@@ -45,4 +45,23 @@ invitationRoutes.get('/', requireAdmin, (_req: Request, res: Response) => {
     ...inv,
     used: !!inv.usedAt,
   })));
+});
+
+// Send an open invitation again, with a new link (admin only)
+invitationRoutes.post('/:id/resend', requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await resendInvitation(req.params.id as string, req.user!.id));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Withdraw an invitation that was not accepted yet (admin only)
+invitationRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+  try {
+    revokeInvitation(req.params.id as string);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
 });

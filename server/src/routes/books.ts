@@ -192,6 +192,7 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
         username: schema.users.username,
         content: schema.bookComments.content,
         createdAt: schema.bookComments.createdAt,
+        updatedAt: schema.bookComments.updatedAt,
       })
       .from(schema.bookComments)
       .leftJoin(schema.users, eq(schema.bookComments.userId, schema.users.id))
@@ -425,14 +426,56 @@ bookRoutes.post('/:id/fetch-cover', requireAdmin, async (req: Request, res: Resp
 });
 
 // Add comment
+/** The text of a comment from a request body, trimmed. */
+function commentText(value: unknown): string {
+  if (!isNonEmptyString(value) || !value.trim()) throw new AppError(400, 'Comment content is required');
+  if (value.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
+  return value.trim();
+}
+
+function getComment(bookId: string, commentId: string) {
+  const comment = db.select().from(schema.bookComments)
+    .where(and(eq(schema.bookComments.id, commentId), eq(schema.bookComments.bookId, bookId))).get();
+  if (!comment) throw new AppError(404, 'Comment not found');
+  return comment;
+}
+
+// Change a comment: only its author
+bookRoutes.put('/:id/comments/:commentId', (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const comment = getComment(req.params.id as string, req.params.commentId as string);
+    if (comment.userId !== req.user!.id) throw new AppError(403, 'You can only edit your own comments');
+
+    const content = commentText(req.body.content);
+    const updatedAt = new Date().toISOString();
+    db.update(schema.bookComments).set({ content, updatedAt }).where(eq(schema.bookComments.id, comment.id)).run();
+
+    res.json({ ...comment, username: req.user!.username, content, updatedAt });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Delete a comment: its author, or an admin
+bookRoutes.delete('/:id/comments/:commentId', (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const comment = getComment(req.params.id as string, req.params.commentId as string);
+    if (comment.userId !== req.user!.id && !req.user!.isAdmin) {
+      throw new AppError(403, 'You can only delete your own comments');
+    }
+    db.delete(schema.bookComments).where(eq(schema.bookComments.id, comment.id)).run();
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunction) => {
   try {
     const book = db.select().from(schema.books).where(eq(schema.books.id, req.params.id as string)).get();
     if (!book) throw new AppError(404, 'Book not found');
 
-    const { content } = req.body;
-    if (!isNonEmptyString(content) || !content.trim()) throw new AppError(400, 'Comment content is required');
-    if (content.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
+    const content = commentText(req.body.content);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -441,7 +484,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
       id,
       bookId: req.params.id as string,
       userId: req.user!.id,
-      content: content.trim(),
+      content,
       createdAt: now,
     }).run();
 
@@ -450,8 +493,9 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
       bookId: req.params.id as string,
       userId: req.user!.id,
       username: req.user!.username,
-      content: content.trim(),
+      content,
       createdAt: now,
+      updatedAt: null,
     });
   } catch (err) {
     next(err);

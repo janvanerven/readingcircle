@@ -180,3 +180,51 @@ describe('database backup', () => {
     expect((await call(app, 'get', '/api/auth/me', admin.token)).status).toBe(200);
   });
 });
+
+describe('open invitations', () => {
+  const tokenOf = (res: { body: { inviteUrl?: string } }) => res.body.inviteUrl!.split('/').pop()!;
+  const check = (token: string) => call(app, 'get', `/api/auth/invitation/${token}`);
+  const open = async (email: string) => {
+    const res = await call(app, 'get', '/api/invitations', admin.token);
+    return (res.body as { id: string; email: string; used: boolean }[]).filter(i => i.email === email && !i.used);
+  };
+
+  it('are replaced by a newer one for the same address', async () => {
+    const first = tokenOf(await invite(app, admin.token, 'twice@example.com'));
+    const second = tokenOf(await invite(app, admin.token, 'Twice@Example.com'));
+    expect((await check(first)).status).not.toBe(200);
+    expect((await check(second)).status).toBe(200);
+    expect(await open('twice@example.com')).toHaveLength(1);
+  });
+
+  it('can be sent again with a new link', async () => {
+    const first = tokenOf(await invite(app, admin.token, 'again@example.com'));
+    const [invitation] = await open('again@example.com');
+
+    const member = await createMember(app, admin.token, 'bystander');
+    expect((await call(app, 'post', `/api/invitations/${invitation!.id}/resend`, member.token)).status).toBe(403);
+
+    const resent = await call(app, 'post', `/api/invitations/${invitation!.id}/resend`, admin.token);
+    expect(resent.status).toBe(200);
+    expect(resent.body.email).toBe('again@example.com');
+    expect((await check(first)).status).not.toBe(200);
+    const registered = await call(app, 'post', '/api/auth/register')
+      .send({ token: tokenOf(resent), username: 'again', password: PASSWORD });
+    expect(registered.status).toBe(200);
+
+    // Accepted: nothing left to send again or withdraw
+    expect((await call(app, 'post', `/api/invitations/${invitation!.id}/resend`, admin.token)).status).toBe(400);
+    expect((await call(app, 'delete', `/api/invitations/${invitation!.id}`, admin.token)).status).toBe(400);
+  });
+
+  it('can be withdrawn', async () => {
+    const token = tokenOf(await invite(app, admin.token, 'regret@example.com'));
+    const [invitation] = await open('regret@example.com');
+
+    expect((await call(app, 'delete', `/api/invitations/${invitation!.id}`, admin.token)).status).toBe(200);
+    expect(await open('regret@example.com')).toHaveLength(0);
+    expect((await check(token)).status).not.toBe(200);
+    expect((await call(app, 'post', '/api/auth/register').send({ token, username: 'regret', password: PASSWORD })).status).not.toBe(200);
+    expect((await call(app, 'delete', `/api/invitations/${invitation!.id}`, admin.token)).status).toBe(404);
+  });
+});
