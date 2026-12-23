@@ -1,6 +1,17 @@
 import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
 import i18n from '../i18n';
+
+// The design-token names from index.css, so that e.g. size-11 overrides size-control
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      radius: ['control', 'card'],
+      spacing: ['control', 'row', 'icon'],
+      text: ['2xs'],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
