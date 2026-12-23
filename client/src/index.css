@@ -36,7 +36,7 @@
 
 /* Values the design derives from its tokens, plus the two text sizes that depend on density */
 .ct {
-  --ct-tint: color-mix(in srgb, var(--ct-primary) 9%, var(--ct-canvas));
+  --rc-tint: color-mix(in srgb, var(--ct-primary) 9%, var(--ct-canvas));
   --rc-primary-hover: color-mix(in srgb, var(--ct-primary) 86%, var(--ct-text));
   --rc-error-tint: color-mix(in srgb, var(--ct-error) 9%, var(--ct-canvas));
   --rc-error-hover: color-mix(in srgb, var(--ct-error) 86%, var(--ct-text));
@@ -46,7 +46,13 @@
 .ct[data-density="roomy"] {
   --rc-text-ui: 0.9375rem;
 }
+/*
+ * In dark mode the design's tint (9% primary on the canvas) comes out the same colour as the
+ * surface, so a tinted box on a card would disappear. Mix into the surface instead.
+ */
 .ct[data-mode="dark"] {
+  --rc-tint: color-mix(in srgb, var(--ct-primary) 13%, var(--ct-surface));
+  --rc-error-tint: color-mix(in srgb, var(--ct-error) 13%, var(--ct-surface));
   color-scheme: dark;
 }
 
@@ -63,7 +69,7 @@
   --color-accent: var(--ct-accent);
   --color-edge: var(--ct-edge);
   --color-line: var(--ct-line);
-  --color-tint: var(--ct-tint);
+  --color-tint: var(--rc-tint);
   --color-error: var(--ct-error);
   --color-error-hover: var(--rc-error-hover);
   --color-error-tint: var(--rc-error-tint);

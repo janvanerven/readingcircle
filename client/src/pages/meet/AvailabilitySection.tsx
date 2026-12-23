@@ -193,7 +193,7 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
             <tbody>
               {dateOptions.map(opt => (
                 <tr key={opt.id}>
-                  <td className={cn(tableClass.td, 'pl-0 text-ink whitespace-nowrap')}>{formatDateTime(opt.dateTime)}</td>
+                  <td className={cn(tableClass.td, 'pl-0 text-ink')}>{formatDateTime(opt.dateTime)}</td>
                   {voters.map(voter => {
                     const availability = opt.votes.find(v => v.userId === voter.userId)?.availability;
                     const av = availabilityOptions.find(a => a.value === availability);
