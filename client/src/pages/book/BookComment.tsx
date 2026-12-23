@@ -4,6 +4,7 @@ import type { BookCommentResponse } from '@readingcircle/shared';
 import { Pencil, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
+import { Button, IconButton, Textarea } from '@/components/ui';
 
 interface Props {
   comment: BookCommentResponse;
@@ -48,53 +49,46 @@ export function BookComment({ comment, canEdit, canDelete, onChanged }: Props) {
   };
 
   return (
-    <div className="border-b border-warm-gray-light pb-4 last:border-0">
-      <div className="flex items-center gap-2 mb-1">
-        <span className="text-sm font-medium text-brown">{comment.username}</span>
-        <span className="text-xs text-brown-lighter">
+    <div className="border-b border-line pb-4 last:border-0">
+      <div className="flex items-center gap-2 mb-1 min-h-control">
+        <span className="text-sm font-bold text-ink">{comment.username}</span>
+        <span className="text-xs text-muted">
           {formatDate(comment.createdAt)}
           {comment.updatedAt && ` · ${t('bookDetail.commentEdited')}`}
         </span>
         {draft === null && (canEdit || canDelete) && (
           <span className="ml-auto flex items-center gap-1">
             {canEdit && (
-              <button type="button" onClick={() => { setDraft(comment.content); setError(''); }} disabled={busy}
-                title={t('bookDetail.editComment')} aria-label={t('bookDetail.editComment')}
-                className="p-1.5 text-brown-lighter hover:text-burgundy hover:bg-burgundy/5 rounded-lg transition-colors">
-                <Pencil className="w-4 h-4" />
-              </button>
+              <IconButton label={t('bookDetail.editComment')} onClick={() => { setDraft(comment.content); setError(''); }} disabled={busy}>
+                <Pencil />
+              </IconButton>
             )}
             {canDelete && (
-              <button type="button" onClick={remove} disabled={busy}
-                title={t('bookDetail.deleteComment')} aria-label={t('bookDetail.deleteComment')}
-                className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg transition-colors">
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <IconButton label={t('bookDetail.deleteComment')} tone="danger" onClick={remove} disabled={busy}>
+                <Trash2 />
+              </IconButton>
             )}
           </span>
         )}
       </div>
 
       {draft === null ? (
-        <p className="text-sm text-brown whitespace-pre-wrap">{comment.content}</p>
+        <p className="text-sm text-ink whitespace-pre-wrap">{comment.content}</p>
       ) : (
         <form onSubmit={save} className="space-y-2">
-          <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} maxLength={2000} autoFocus
-            aria-label={t('bookDetail.editComment')}
-            className="w-full px-4 py-2.5 rounded-lg border border-warm-gray bg-white text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30 text-sm" />
+          <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} maxLength={2000} autoFocus
+            aria-label={t('bookDetail.editComment')} className="resize-y" />
           <div className="flex gap-2">
-            <button type="submit" disabled={busy || !draft.trim()}
-              className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg text-sm font-medium disabled:opacity-50">
+            <Button variant="primary" type="submit" disabled={busy || !draft.trim()}>
               {t('common.save')}
-            </button>
-            <button type="button" onClick={() => { setDraft(null); setError(''); }} disabled={busy}
-              className="px-4 py-2 text-brown-light hover:bg-warm-gray-light rounded-lg text-sm">
+            </Button>
+            <Button variant="quiet" onClick={() => { setDraft(null); setError(''); }} disabled={busy}>
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
         </form>
       )}
-      {error && <p role="alert" className="text-sm text-red-700 mt-2">{error}</p>}
+      {error && <p role="alert" className="text-sm text-error mt-2">{error}</p>}
     </div>
   );
 }

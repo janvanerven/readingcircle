@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { InvitationResponse } from '@readingcircle/shared';
 import { Mail, Send, X } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
+import { Badge, IconButton } from '@/components/ui';
 
 interface Props {
   invitation: InvitationResponse;
@@ -18,30 +19,28 @@ export function InvitationRow({ invitation, busy, onResend, onWithdraw }: Props)
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
       <div className="flex items-center gap-3 min-w-0">
-        <Mail className="w-4 h-4 text-brown-lighter flex-shrink-0" />
+        <Mail className="text-muted" />
         <div className="min-w-0">
-          <span className="text-sm font-medium text-brown break-all">{invitation.email}</span>
-          <p className="text-xs text-brown-lighter">
+          <span className="text-sm font-bold text-ink break-all">{invitation.email}</span>
+          <p className="text-xs text-muted">
             {t('admin.invitedByOn', { name: invitation.invitedByUsername, date: formatDate(invitation.createdAt) })}
           </p>
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <span className={`text-xs px-2.5 py-1 rounded-full ${invitation.used ? 'bg-sage/20 text-sage-dark' : 'bg-warm-gray text-brown-light'}`}>
+        <Badge tone={invitation.used ? 'primary' : 'neutral'}>
           {invitation.used ? t('admin.accepted') : expired ? t('admin.expired') : t('admin.pending')}
-        </span>
+        </Badge>
         {!invitation.used && (
           <>
-            <button type="button" onClick={() => onResend(invitation)} disabled={busy}
-              title={t('admin.resendInvitation')} aria-label={t('admin.resendInvitationTo', { email: invitation.email })}
-              className="p-2 text-brown-lighter hover:text-burgundy hover:bg-burgundy/5 rounded-lg transition-colors disabled:opacity-50">
-              <Send className="w-4 h-4" />
-            </button>
-            <button type="button" onClick={() => onWithdraw(invitation)} disabled={busy}
-              title={t('admin.withdrawInvitation')} aria-label={t('admin.withdrawInvitationFor', { email: invitation.email })}
-              className="p-2 text-red-400 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50">
-              <X className="w-4 h-4" />
-            </button>
+            <IconButton onClick={() => onResend(invitation)} disabled={busy}
+              title={t('admin.resendInvitation')} label={t('admin.resendInvitationTo', { email: invitation.email })}>
+              <Send />
+            </IconButton>
+            <IconButton tone="danger" onClick={() => onWithdraw(invitation)} disabled={busy}
+              title={t('admin.withdrawInvitation')} label={t('admin.withdrawInvitationFor', { email: invitation.email })}>
+              <X />
+            </IconButton>
           </>
         )}
       </div>

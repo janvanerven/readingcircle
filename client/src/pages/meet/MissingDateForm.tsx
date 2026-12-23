@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarPlus } from 'lucide-react';
 import { api } from '@/lib/api';
+import { Button, Input, Inset, Label } from '@/components/ui';
 
 interface Props {
   meetId: string;
@@ -35,30 +36,27 @@ export function MissingDateForm({ meetId, onSaved }: Props) {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 mt-3 text-sm font-medium text-burgundy hover:text-burgundy-light">
-        <CalendarPlus className="w-4 h-4" /> {t('meetDetail.addMissingDate')}
-      </button>
+      <Button variant="quiet" onClick={() => setOpen(true)} className="mt-3 -ml-[11px]">
+        <CalendarPlus /> {t('meetDetail.addMissingDate')}
+      </Button>
     );
   }
 
   return (
-    <form onSubmit={save} className="bg-cream rounded-lg p-4 mt-3 space-y-3">
-      <label htmlFor="meet-missing-date" className="block text-sm font-medium text-brown">{t('meetDetail.missingDateLabel')}</label>
-      <p className="text-xs text-brown-light">{t('meetDetail.missingDateHint')}</p>
+    <Inset as="form" onSubmit={save} className="mt-3 space-y-3">
+      <Label htmlFor="meet-missing-date" className="mb-0">{t('meetDetail.missingDateLabel')}</Label>
+      <p className="text-xs text-muted">{t('meetDetail.missingDateHint')}</p>
       <div className="flex flex-wrap gap-2">
-        <input id="meet-missing-date" type="datetime-local" required value={value} onChange={e => setValue(e.target.value)}
-          className="flex-1 min-w-0 px-4 py-2 rounded-lg border border-warm-gray bg-white text-brown focus:outline-none focus:ring-2 focus:ring-burgundy/30" />
-        <button type="submit" disabled={saving || !value}
-          className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg text-sm font-medium disabled:opacity-50">
+        <Input id="meet-missing-date" type="datetime-local" required value={value} onChange={e => setValue(e.target.value)}
+          className="flex-1 min-w-0 w-auto" />
+        <Button variant="primary" type="submit" disabled={saving || !value}>
           {t('common.save')}
-        </button>
-        <button type="button" onClick={() => { setOpen(false); setError(''); }} disabled={saving}
-          className="px-4 py-2 text-brown-light hover:bg-warm-gray-light rounded-lg text-sm">
+        </Button>
+        <Button variant="quiet" onClick={() => { setOpen(false); setError(''); }} disabled={saving}>
           {t('common.cancel')}
-        </button>
+        </Button>
       </div>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    </form>
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
+    </Inset>
   );
 }

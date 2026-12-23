@@ -40,9 +40,11 @@ export function Button({ variant, className, type = 'button', ...props }: Button
   return <button type={type} className={cn(buttonVariants({ variant }), className)} {...props} />;
 }
 
-interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'title' | 'children'> {
+interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {
   /** What the button does; read out by screen readers and shown as a tooltip */
   label: string;
+  /** A shorter tooltip, when the label has to name the thing it acts on */
+  title?: string;
   tone?: 'neutral' | 'primary' | 'danger';
   children: ReactNode;
 }
@@ -54,12 +56,12 @@ const iconButtonTones = {
 };
 
 /** A square button that shows only an icon. */
-export function IconButton({ label, tone = 'neutral', className, type = 'button', children, ...props }: IconButtonProps) {
+export function IconButton({ label, title = label, tone = 'neutral', className, type = 'button', children, ...props }: IconButtonProps) {
   return (
     <button
       type={type}
       aria-label={label}
-      title={label}
+      title={title}
       className={cn(
         'inline-flex items-center justify-center size-control shrink-0 rounded-control cursor-pointer transition-colors not-disabled:active:translate-y-px disabled:opacity-45 disabled:cursor-default',
         iconButtonTones[tone],
