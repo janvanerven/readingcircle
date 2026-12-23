@@ -4,6 +4,8 @@ import { db, schema, sqlite } from '../db';
 import { eq, and, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
 import { revokeUserSessions } from '../services/sessions';
+import { createPasswordReset } from '../services/auth';
+import { getPasswordResetUrl } from '../services/email';
 
 export const userRoutes = Router();
 
@@ -199,6 +201,20 @@ function removedUsername(username: string): string {
     if (!taken) return name;
   }
 }
+
+// A link with which a member can choose a new password, for an admin to pass on.
+// The way back in for a member when the app sends no email or theirs no longer works.
+userRoutes.post('/:id/reset-link', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = db.select().from(schema.users).where(eq(schema.users.id, req.params.id as string)).get();
+    if (!user || user.disabledAt) throw new AppError(404, 'User not found');
+
+    const { token, expiresAt } = createPasswordReset(user.id);
+    res.status(201).json({ resetUrl: getPasswordResetUrl(token), expiresAt });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Remove user: erased if nothing refers to them, otherwise deactivated so their history keeps a name
 userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: NextFunction) => {

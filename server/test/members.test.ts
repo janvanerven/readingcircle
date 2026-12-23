@@ -1,3 +1,7 @@
+import Database from 'better-sqlite3';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, createMember, invite, login, PASSWORD, setupAdmin, setupApp, type App } from './helpers';
 
@@ -85,5 +89,94 @@ describe('removing members', () => {
     const member = await createMember(app, admin.token, 'plain');
     expect((await call(app, 'delete', `/api/users/${admin.id}`, member.token)).status).toBe(403);
     expect((await remove(admin.id)).status).toBe(400);
+  });
+});
+
+describe('getting back into an account', () => {
+  it('works through a link an admin hands over, once', async () => {
+    const member = await createMember(app, admin.token, 'forgetful');
+    expect((await call(app, 'post', `/api/users/${member.id}/reset-link`, member.token)).status).toBe(403);
+
+    const first = await call(app, 'post', `/api/users/${member.id}/reset-link`, admin.token);
+    const second = await call(app, 'post', `/api/users/${member.id}/reset-link`, admin.token);
+    expect(second.status).toBe(201);
+    expect(second.body.resetUrl).toMatch(/\/reset-password\/[0-9a-f]+$/);
+    const reset = (res: typeof first, password: string) => call(app, 'post', '/api/auth/reset-password')
+      .send({ token: (res.body.resetUrl as string).split('/').pop(), password });
+
+    // A newer link replaces the older one
+    expect((await reset(first, 'Another-pass1!')).status).toBe(400);
+    expect((await reset(second, 'Another-pass1!')).status).toBe(200);
+    expect((await reset(second, 'Third-pass1!')).status).toBe(400);
+    expect((await login(app, 'forgetful', 'Another-pass1!')).status).toBe(200);
+    expect((await call(app, 'post', '/api/auth/refresh').set('Cookie', member.cookie)).status).toBe(401);
+  });
+
+  it('is not offered for a removed member', async () => {
+    expect((await call(app, 'post', '/api/users/nobody/reset-link', admin.token)).status).toBe(404);
+  });
+
+  it('tells the login pages whether the app sends email', async () => {
+    expect((await call(app, 'get', '/api/auth/config')).body).toEqual({ emailEnabled: false });
+  });
+});
+
+describe('changing the email address', () => {
+  it('needs the password and a free address, and cancels reset links to the old one', async () => {
+    const member = await createMember(app, admin.token, 'mover');
+    const change = (body: object) => call(app, 'patch', '/api/auth/email', member.token).send(body);
+    const link = await call(app, 'post', `/api/users/${member.id}/reset-link`, admin.token);
+
+    expect((await change({ newEmail: 'new@example.com', currentPassword: 'wrong' })).status).toBe(400);
+    expect((await change({ newEmail: 'not an address', currentPassword: PASSWORD })).status).toBe(400);
+    expect((await change({ newEmail: 'Admin@Example.com', currentPassword: PASSWORD })).status).toBe(400);
+    expect((await change({ newEmail: 'mover@example.com', currentPassword: PASSWORD })).status).toBe(400);
+
+    const res = await change({ newEmail: ' New@Example.com ', currentPassword: PASSWORD });
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ username: 'mover', email: 'new@example.com' });
+    expect((await login(app, 'mover', PASSWORD)).body.user.email).toBe('new@example.com');
+
+    const token = (link.body.resetUrl as string).split('/').pop();
+    expect((await call(app, 'post', '/api/auth/reset-password').send({ token, password: 'Another-pass1!' })).status).toBe(400);
+    // The old address is free again
+    expect((await invite(app, admin.token, 'mover@example.com')).status).toBe(201);
+  });
+});
+
+describe('database backup', () => {
+  it('is a complete database without logins or unused links, for admins only', async () => {
+    const member = await createMember(app, admin.token, 'reader');
+    await invite(app, admin.token, 'pending@example.com');
+    expect((await call(app, 'get', '/api/export/backup', member.token)).status).toBe(403);
+
+    const res = await call(app, 'get', '/api/export/backup', admin.token).buffer(true)
+      .parse((response, done) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toMatch(/attachment; filename="?readingcircle-\d{4}-\d{2}-\d{2}\.db/);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-test-'));
+    try {
+      const file = path.join(dir, 'restored.db');
+      fs.writeFileSync(file, res.body as Buffer);
+      const copy = new Database(file, { readonly: true });
+      const count = (table: string) => (copy.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+      const usernames = (copy.prepare('SELECT username FROM users').all() as { username: string }[]).map(u => u.username);
+      expect(usernames).toEqual(expect.arrayContaining(['admin', 'reader']));
+      expect(count('books')).toBeGreaterThan(0);
+      expect(count('refresh_sessions')).toBe(0);
+      expect(count('password_reset_tokens')).toBe(0);
+      expect(copy.prepare('SELECT count(*) AS n FROM invitations WHERE used_at IS NULL').get()).toEqual({ n: 0 });
+      expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+      copy.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    // The live database keeps its sessions
+    expect((await call(app, 'get', '/api/auth/me', admin.token)).status).toBe(200);
   });
 });

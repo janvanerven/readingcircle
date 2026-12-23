@@ -184,8 +184,12 @@ export async function sendInvitationEmail(email: string, token: string, inviterN
   }
 }
 
+export function getPasswordResetUrl(token: string): string {
+  return `${APP_URL}/reset-password/${token}`;
+}
+
 export async function sendPasswordResetEmail(email: string, token: string, locale = 'en'): Promise<void> {
-  const resetUrl = `${APP_URL}/reset-password/${token}`;
+  const resetUrl = getPasswordResetUrl(token);
 
   const html = `
     <div style="font-family: 'Georgia', serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '@/lib/auth';
+import { useAuth, type AuthUser } from '@/lib/auth';
 import { api } from '@/lib/api';
-import { Settings, User, Lock, Globe } from 'lucide-react';
+import { Settings, User, Lock, Globe, Mail } from 'lucide-react';
 import { PASSWORD_REQUIREMENTS, USERNAME_REQUIREMENTS } from '@readingcircle/shared';
 
 export function SettingsPage() {
@@ -15,6 +15,13 @@ export function SettingsPage() {
   const [usernameError, setUsernameError] = useState('');
   const [usernameSuccess, setUsernameSuccess] = useState('');
   const [usernameSubmitting, setUsernameSubmitting] = useState(false);
+
+  // Email change
+  const [newEmail, setNewEmail] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [emailSuccess, setEmailSuccess] = useState('');
+  const [emailSubmitting, setEmailSubmitting] = useState(false);
 
   // Password change
   const [currentPassword, setCurrentPassword] = useState('');
@@ -46,7 +53,7 @@ export function SettingsPage() {
 
     setUsernameSubmitting(true);
     try {
-      const data = await api<{ accessToken: string; user: { id: string; username: string; isAdmin: boolean; isTemporary: boolean; locale: string } }>('/auth/username', {
+      const data = await api<{ accessToken: string; user: AuthUser }>('/auth/username', {
         method: 'PATCH',
         body: JSON.stringify({ newUsername: trimmed, currentPassword: usernamePassword }),
       });
@@ -58,6 +65,27 @@ export function SettingsPage() {
       setUsernameError(err instanceof Error ? err.message : 'Failed to update username');
     } finally {
       setUsernameSubmitting(false);
+    }
+  };
+
+  const handleEmailChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailError('');
+    setEmailSuccess('');
+    setEmailSubmitting(true);
+    try {
+      const data = await api<{ user: AuthUser }>('/auth/email', {
+        method: 'PATCH',
+        body: JSON.stringify({ newEmail: newEmail.trim(), currentPassword: emailPassword }),
+      });
+      updateUser(data.user);
+      setEmailSuccess(t('settings.emailUpdated'));
+      setNewEmail('');
+      setEmailPassword('');
+    } catch (err: unknown) {
+      setEmailError(err instanceof Error ? err.message : 'Failed to update email address');
+    } finally {
+      setEmailSubmitting(false);
     }
   };
 
@@ -156,6 +184,52 @@ export function SettingsPage() {
             className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
           >
             {usernameSubmitting ? t('settings.updating') : t('settings.updateUsername')}
+          </button>
+        </form>
+      </div>
+
+      {/* Change Email */}
+      <div className="bg-white rounded-xl border border-warm-gray p-6 space-y-4">
+        <h2 className="font-serif font-semibold text-brown text-lg flex items-center gap-2">
+          <Mail className="w-5 h-5 text-burgundy" />
+          {t('settings.changeEmail')}
+        </h2>
+        <p className="text-sm text-brown-light">{t('settings.currentEmail')} <strong className="text-brown">{user?.email || t('settings.noEmail')}</strong></p>
+
+        {emailError && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm border border-red-200">{emailError}</div>}
+        {emailSuccess && <div className="bg-sage/10 text-sage-dark px-4 py-3 rounded-lg text-sm border border-sage/30">{emailSuccess}</div>}
+
+        <form onSubmit={handleEmailChange} className="space-y-3">
+          <div>
+            <label htmlFor="settings-new-email" className="block text-sm font-medium text-brown mb-1">{t('settings.newEmail')}</label>
+            <input
+              id="settings-new-email"
+              type="email"
+              value={newEmail}
+              onChange={e => setNewEmail(e.target.value)}
+              required
+              autoComplete="email"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="settings-email-password" className="block text-sm font-medium text-brown mb-1">{t('settings.currentPassword')}</label>
+            <input
+              id="settings-email-password"
+              type="password"
+              value={emailPassword}
+              onChange={e => setEmailPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+              className={inputClass}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={emailSubmitting}
+            className="px-4 py-2 bg-burgundy hover:bg-burgundy-light text-white rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
+          >
+            {emailSubmitting ? t('settings.updating') : t('settings.updateEmail')}
           </button>
         </form>
       </div>

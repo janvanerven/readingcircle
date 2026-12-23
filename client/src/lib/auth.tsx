@@ -2,9 +2,10 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { api, setAccessToken, setOnAuthError } from './api';
 import i18n from '../i18n';
 
-interface AuthUser {
+export interface AuthUser {
   id: string;
   username: string;
+  email: string;
   isAdmin: boolean;
   isTemporary: boolean;
   locale: string;
@@ -15,7 +16,8 @@ interface AuthContextType {
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  updateUser: (user: AuthUser, accessToken: string) => void;
+  /** Replaces the logged-in user, and the access token when the server issued a new one. */
+  updateUser: (user: AuthUser, accessToken?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -81,8 +83,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearAuth();
   };
 
-  const updateUser = (newUser: AuthUser, newAccessToken: string) => {
-    setAccessToken(newAccessToken);
+  const updateUser = (newUser: AuthUser, newAccessToken?: string) => {
+    if (newAccessToken) setAccessToken(newAccessToken);
     setUser(newUser);
   };
 
