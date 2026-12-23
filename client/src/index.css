@@ -252,11 +252,35 @@
   width: max(100%, var(--rc-host-art));
   margin: -2.5rem 0 0 min(0px, 100% - var(--rc-host-art));   /* the empty sky tucks under the words; a wide scene keeps its right side */
 }
-.rc-host .rc-host__art img {
-  width: auto;
-  height: 74%;
+/*
+ * Agnes belongs to the scene, so she is washed with the paper colour to sit at about the strength
+ * of the scenery. The wash is cut to her outline: plain opacity would let the scenery show through.
+ */
+.rc-host .rc-host__figure {
+  position: absolute;
+  bottom: 4%;
   left: 55%;
   translate: -50%;
+  height: 74%;
+  aspect-ratio: 278 / 734;
+}
+.rc-host[data-location="quay"] .rc-host__figure {
+  bottom: 1%;
+}
+.rc-host .rc-host__figure img {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 100%;
+  translate: none;
+}
+.rc-host .rc-host__figure::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ct-canvas);
+  opacity: 0.45;
+  mask: url(/canal-town/characters/art/agnes-reading.webp) center / 100% 100% no-repeat;
 }
 @media (min-width: 768px) {
   .ct-scene.rc-host {
@@ -278,7 +302,7 @@
     /* fades out towards the words instead of ending in a straight edge */
     mask-image: linear-gradient(to right, transparent, #000 24%);
   }
-  .rc-host .rc-host__art img {
+  .rc-host .rc-host__figure {
     height: 70%;
     left: 57%;
   }
@@ -291,7 +315,7 @@
   .rc-host .rc-host__art::before {
     mask-image: linear-gradient(to right, transparent, #000 12%);
   }
-  .rc-host .rc-host__art img {
+  .rc-host .rc-host__figure {
     height: 68%;
   }
 }
