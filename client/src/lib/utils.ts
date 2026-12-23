@@ -10,6 +10,13 @@ function getLocale(): string {
   return i18n.language === 'nl' ? 'nl-NL' : 'en-GB';
 }
 
+/** The name a meet goes by, in the reader's language. */
+export function meetLabel(meet: { hostUsername: string; selectedBookTitle: string | null }): string {
+  return meet.selectedBookTitle
+    ? i18n.t('meets.labelWithBook', { title: meet.selectedBookTitle, host: meet.hostUsername })
+    : i18n.t('meets.labelNoBook', { host: meet.hostUsername });
+}
+
 export function formatDate(isoString: string | null): string {
   if (!isoString) return '';
   const d = new Date(isoString);

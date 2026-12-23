@@ -49,3 +49,17 @@ export const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
 export const APP_URL = (process.env.APP_URL?.trim() || (isDevelopment ? 'http://localhost:5173' : 'http://localhost:3000')).replace(/\/+$/, '');
 
 export const APP_USES_HTTPS = /^https:\/\//i.test(APP_URL);
+
+// Time zone for dates in emails; the browser uses each reader's own. Falls back to the server's zone (TZ).
+function parseTimeZone(raw: string | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: value });
+    return value;
+  } catch {
+    throw new Error(`APP_TIMEZONE "${value}" is not a known time zone. Use a name such as Europe/Amsterdam.`);
+  }
+}
+
+export const APP_TIMEZONE = parseTimeZone(process.env.APP_TIMEZONE);

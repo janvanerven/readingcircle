@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { useTranslation } from 'react-i18next';
 import { Layout } from '@/components/Layout';
@@ -17,9 +17,16 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 
+/** Where to go once logged in: the page that sent the visitor to /login (e.g. a link in an email), or home. */
+function AfterLogin() {
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  return <Navigate to={typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/'} replace />;
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const { t } = useTranslation();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -29,7 +36,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (user.isTemporary) return <Navigate to="/setup" replace />;
 
   return <>{children}</>;
@@ -49,7 +56,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/login" element={!user ? <LoginPage /> : user.isTemporary ? <Navigate to="/setup" replace /> : <Navigate to="/" replace />} />
+      <Route path="/login" element={!user ? <LoginPage /> : user.isTemporary ? <Navigate to="/setup" replace /> : <AfterLogin />} />
       <Route path="/setup" element={user?.isTemporary ? <SetupPage /> : <Navigate to="/" replace />} />
       <Route path="/join/:token" element={<JoinPage />} />
       <Route path="/forgot-password" element={!user ? <ForgotPasswordPage /> : <Navigate to="/" replace />} />

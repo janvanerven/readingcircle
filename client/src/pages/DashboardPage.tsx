@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { BookOpen, Calendar, Users, ArrowRight, Trophy } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
+import { meetLabel } from '@/lib/utils';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, BookResponse, AggregatedRankingResponse, LatestTop5Response, MeetPhase } from '@readingcircle/shared';
 
@@ -121,7 +122,7 @@ export function DashboardPage() {
                 className={`bg-white rounded-xl border border-warm-gray border-l-4 ${phaseBorderColors[meet.phase as MeetPhase]} p-5 hover:shadow-sm transition-colors block`}
               >
                 <div>
-                  <h3 className="font-medium text-brown">{meet.label}</h3>
+                  <h3 className="font-medium text-brown">{meetLabel(meet)}</h3>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm text-brown-light">
                     <span>{t('dashboard.hostedBy', { name: meet.hostUsername })}{meet.location && ` — ${meet.location}`}</span>
                     {(() => {
@@ -183,7 +184,7 @@ export function DashboardPage() {
               {t('dashboard.latestTop5')}
             </h2>
             <Link to={`/meets/${latestTop5.meetId}`} className="text-sm text-burgundy hover:text-burgundy-light flex items-center gap-1">
-              {latestTop5.meetLabel} <ArrowRight className="w-4 h-4" />
+              {meetLabel(latestTop5)} <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

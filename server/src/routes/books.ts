@@ -5,7 +5,7 @@ import { db, schema, sqlite } from '../db';
 import { rateLimit } from 'express-rate-limit';
 import { eq, ne, and, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
-import { isValidStringField } from '../utils/validation';
+import { isNonEmptyString, isValidStringField } from '../utils/validation';
 import { assertStringFields, bookKey, getExistingBookKeys, validateBookFields } from '../lib/books';
 import { fetchCoverUrl, lookupBook, OpenLibraryError } from '../lib/openlibrary';
 
@@ -30,6 +30,26 @@ const bookSelectFields = {
   updatedAt: schema.books.updatedAt,
 };
 
+// Books that are selected in completed meets = "read"
+function getReadBookIds(): Set<string | null> {
+  return new Set(
+    db.select({ selectedBookId: schema.meets.selectedBookId })
+      .from(schema.meets)
+      .where(eq(schema.meets.phase, 'completed'))
+      .all()
+      .map(m => m.selectedBookId)
+      .filter(Boolean)
+  );
+}
+
+function isDuplicateBook(title: string, author: string, exceptId?: string): boolean {
+  const key = bookKey(title, author);
+  return db.select({ id: schema.books.id, title: schema.books.title, author: schema.books.author })
+    .from(schema.books)
+    .all()
+    .some(b => b.id !== exceptId && bookKey(b.title, b.author) === key);
+}
+
 // List all books
 bookRoutes.get('/', (_req: Request, res: Response) => {
   const books = db
@@ -38,15 +58,7 @@ bookRoutes.get('/', (_req: Request, res: Response) => {
     .leftJoin(schema.users, eq(schema.books.addedBy, schema.users.id))
     .all();
 
-  // Books that are selected in completed meets = "read"
-  const readBookIds = new Set(
-    db.select({ selectedBookId: schema.meets.selectedBookId })
-      .from(schema.meets)
-      .where(eq(schema.meets.phase, 'completed'))
-      .all()
-      .map(m => m.selectedBookId)
-      .filter(Boolean)
-  );
+  const readBookIds = getReadBookIds();
 
   // Count how many times each book appeared as a candidate
   const candidateCounts = new Map(
@@ -136,6 +148,8 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
         label: m.selectedBookTitle
           ? `${m.selectedBookTitle} at ${m.hostUsername}`
           : `Draft Meet by ${m.hostUsername}`,
+        hostUsername: m.hostUsername,
+        selectedBookTitle: m.selectedBookTitle,
         phase: m.phase,
         selectedDate: m.selectedDate,
       }));
@@ -163,6 +177,8 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
         label: m.selectedBookTitle
           ? `${m.selectedBookTitle} at ${m.hostUsername}`
           : `Draft Meet by ${m.hostUsername}`,
+        hostUsername: m.hostUsername,
+        selectedBookTitle: m.selectedBookTitle,
         phase: m.meetPhase,
         selectedDate: m.meetSelectedDate,
       }));
@@ -188,7 +204,20 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
       .where(and(eq(schema.userBooks.userId, req.user!.id), eq(schema.userBooks.bookId, req.params.id as string)))
       .get();
 
-    res.json({ ...book, userHasRead, selectedInMeets, candidateInMeets, comments });
+    const candidateCount = db.select({ count: sql<number>`count(*)` })
+      .from(schema.meetCandidates)
+      .where(eq(schema.meetCandidates.bookId, req.params.id as string))
+      .get()!.count;
+
+    res.json({
+      ...book,
+      isRead: getReadBookIds().has(book.id),
+      candidateCount,
+      userHasRead,
+      selectedInMeets,
+      candidateInMeets,
+      comments,
+    });
   } catch (err) {
     next(err);
   }
@@ -205,6 +234,9 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
 
     const trimmedTitle: string = title.trim();
     const trimmedAuthor: string = author.trim();
+    if (isDuplicateBook(trimmedTitle, trimmedAuthor)) {
+      throw new AppError(409, 'This book is already on the reading list');
+    }
     const now = new Date().toISOString();
     const id = randomUUID();
 
@@ -239,7 +271,7 @@ bookRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
       .where(eq(schema.books.id, id))
       .get();
 
-    res.status(201).json(book);
+    res.status(201).json({ ...book, isRead: false, candidateCount: 0 });
   } catch (err) {
     next(err);
   }
@@ -255,8 +287,18 @@ bookRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
       throw new AppError(403, 'Only the person who added this book or an admin can edit it');
     }
 
-    const { title, author, year, country, originalLanguage, type, introduction } = req.body;
+    const { year, country, originalLanguage, type, introduction } = req.body;
     validateBookFields(req.body);
+    // Validated above: title and author are either left out or non-blank text
+    const title: string | undefined = req.body.title?.trim();
+    const author: string | undefined = req.body.author?.trim();
+    // Only a change of title or author can create a duplicate; other edits always go through
+    const newTitle = title ?? book.title;
+    const newAuthor = author ?? book.author;
+    if (bookKey(newTitle, newAuthor) !== bookKey(book.title, book.author)
+      && isDuplicateBook(newTitle, newAuthor, book.id)) {
+      throw new AppError(409, 'This book is already on the reading list');
+    }
     const now = new Date().toISOString();
 
     db.update(schema.books)
@@ -267,7 +309,7 @@ bookRoutes.put('/:id', (req: Request, res: Response, next: NextFunction) => {
         ...(country !== undefined && { country: country || null }),
         ...(originalLanguage !== undefined && { originalLanguage: originalLanguage || null }),
         ...(type !== undefined && { type: type || null }),
-        ...(introduction !== undefined && { introduction }),
+        ...(introduction !== undefined && { introduction: introduction || null }),
         updatedAt: now,
       })
       .where(eq(schema.books.id, req.params.id as string))
@@ -307,6 +349,16 @@ bookRoutes.delete('/:id', (req: Request, res: Response, next: NextFunction) => {
 
     if (candidateIn) {
       throw new AppError(400, 'Cannot delete this book because it is a candidate in a Meet');
+    }
+
+    // A Top 5 can outlive the meet that made the book eligible
+    const rankedIn = db.select({ id: schema.meetTop5.id })
+      .from(schema.meetTop5)
+      .where(eq(schema.meetTop5.bookId, req.params.id as string))
+      .get();
+
+    if (rankedIn) {
+      throw new AppError(400, 'Cannot delete this book because it is in a member\'s Top 5');
     }
 
     // Delete comments first, then the book
@@ -379,7 +431,7 @@ bookRoutes.post('/:id/comments', (req: Request, res: Response, next: NextFunctio
     if (!book) throw new AppError(404, 'Book not found');
 
     const { content } = req.body;
-    if (!content?.trim()) throw new AppError(400, 'Comment content is required');
+    if (!isNonEmptyString(content) || !content.trim()) throw new AppError(400, 'Comment content is required');
     if (content.length > 2000) throw new AppError(400, 'Comment must be under 2000 characters');
 
     const id = randomUUID();

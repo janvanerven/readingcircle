@@ -38,6 +38,9 @@ services:
       # so rate limiting sees each visitor's own IP address.
       # TRUST_PROXY: 1
 
+      # Time zone for dates in emails. Without it they are in UTC.
+      # APP_TIMEZONE: Europe/Amsterdam
+
       # --- Email (optional) ---
       # Without SMTP, the admin page shows a copyable invite link instead,
       # and password-reset emails cannot be sent.

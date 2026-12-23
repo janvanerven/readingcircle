@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { BookOpen, ArrowLeft, MessageSquare, Calendar, Pencil, Trash2, X, CheckCircle } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
 import { BookLookupField } from '@/components/import/BookLookupField';
-import { formatDate } from '@/lib/utils';
+import { formatDate, meetLabel } from '@/lib/utils';
 import { phaseDotColors, phaseTextColors } from '@/lib/phase-styles';
 import type { BookDetailResponse } from '@readingcircle/shared';
 import { BOOK_TYPES } from '@readingcircle/shared';
@@ -100,8 +100,8 @@ export function BookDetailPage() {
       await api(`/books/${id}`, { method: 'DELETE' });
       navigate('/books');
     } catch (err: unknown) {
+      // Shown inside the confirmation box, so that stays open
       setDeleteError(err instanceof ApiError ? err.message : 'Failed to delete book');
-      setShowDeleteConfirm(false);
     } finally {
       setDeleting(false);
     }
@@ -402,7 +402,7 @@ export function BookDetailPage() {
               {book.selectedInMeets.map(m => (
                 <li key={m.id}>
                   <Link to={`/meets/${m.id}`} className="text-sm text-burgundy hover:text-burgundy-light flex items-center justify-between">
-                    <span>{m.label}</span>
+                    <span>{meetLabel(m)}</span>
                     <span className="flex items-center gap-1.5 text-xs">
                       <span className={`w-2 h-2 rounded-full ${phaseDotColors[m.phase as MeetPhase]}`} />
                       <span className={phaseTextColors[m.phase as MeetPhase]}>{t('meets.phases.' + m.phase)}</span>
@@ -426,7 +426,7 @@ export function BookDetailPage() {
               {book.candidateInMeets.map(m => (
                 <li key={m.id}>
                   <Link to={`/meets/${m.id}`} className="text-sm text-burgundy hover:text-burgundy-light flex items-center justify-between">
-                    <span>{m.label}</span>
+                    <span>{meetLabel(m)}</span>
                     <span className="flex items-center gap-1.5 text-xs">
                       <span className={`w-2 h-2 rounded-full ${phaseDotColors[m.phase as MeetPhase]}`} />
                       <span className={phaseTextColors[m.phase as MeetPhase]}>{t('meets.phases.' + m.phase)}</span>

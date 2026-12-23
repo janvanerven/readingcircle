@@ -29,6 +29,11 @@ export function isValidBookType(value: string): boolean {
   return (BOOK_TYPES as readonly string[]).includes(value);
 }
 
+/** A string with something in it. Request bodies are untyped JSON, so this must be checked. */
+export function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
 export function isOptionalString(value: unknown): boolean {
   return value === undefined || value === null || typeof value === 'string';
 }

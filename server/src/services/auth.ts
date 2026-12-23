@@ -181,7 +181,7 @@ export async function setupAccount(userId: string, username: string, password: s
 export async function createInvitation(
   email: string,
   invitedById: string,
-): Promise<{ email: string; expiresAt: string; inviteUrl?: string }> {
+): Promise<{ email: string; expiresAt: string; inviteUrl?: string; emailFailed?: boolean }> {
   const normalizedEmail = email.toLowerCase().trim();
 
   const existingEmail = db.select().from(schema.users).where(sql`lower(${schema.users.email}) = ${normalizedEmail}`).get();
@@ -203,13 +203,22 @@ export async function createInvitation(
     createdAt: now,
   }).run();
 
-  await sendInvitationEmail(normalizedEmail, token, inviter.username, inviter.locale);
+  // The invitation exists by now. If the mail server refuses, the admin gets the link to share instead
+  // of an error and an invitation nobody can use.
+  let emailFailed = false;
+  try {
+    await sendInvitationEmail(normalizedEmail, token, inviter.username, inviter.locale);
+  } catch (err) {
+    console.error('Failed to send invitation email:', err);
+    emailFailed = true;
+  }
 
   // A4: Don't return token in API response, unless no email could be sent and the admin must share the link
   return {
     email: normalizedEmail,
     expiresAt,
-    ...(!isSmtpConfigured() && { inviteUrl: getInvitationUrl(token) }),
+    ...((emailFailed || !isSmtpConfigured()) && { inviteUrl: getInvitationUrl(token) }),
+    ...(emailFailed && { emailFailed }),
   };
 }
 

@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDateTime, toLocalDateTimeInput } from '@/lib/utils';
+import { formatDateTime, meetLabel, toLocalDateTimeInput } from '@/lib/utils';
 import { ArrowLeft, Calendar, MapPin, BookOpen, Vote, Clock, Trophy, AlertTriangle, Check, X, Minus, Eye, Trash2, ChevronUp, ChevronDown, Pencil } from 'lucide-react';
 import { PhaseStepper } from '@/components/PhaseStepper';
 import { BookCover } from '@/components/BookCover';
@@ -149,7 +149,7 @@ export function MeetDetailPage() {
           <>
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-serif font-bold text-brown">{meet.label}</h1>
+                <h1 className="text-2xl sm:text-3xl font-serif font-bold text-brown">{meetLabel(meet)}</h1>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-brown-light">
                   <span>{t('meetDetail.host', { name: meet.hostUsername })}</span>
                   {meet.location && <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {meet.location}</span>}
@@ -438,7 +438,7 @@ function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
                     <button onClick={() => selectBook(c.bookId)} title={t('meetDetail.selectThisBook')}
                       className="p-1.5 text-sage hover:bg-sage/20 rounded-lg"><Check className="w-4 h-4" /></button>
                   )}
-                  {isHostOrAdmin && meet.phase === 'draft' && c.bookId !== meet.selectedBookId && (
+                  {isHostOrAdmin && meet.phase === 'draft' && (
                     <button onClick={() => removeCandidate(c.id)} title={t('meetDetail.removeCandidate')}
                       className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg"><X className="w-4 h-4" /></button>
                   )}
@@ -500,7 +500,7 @@ function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
     }
   };
 
-  if (meet.candidates.length === 0 || meet.selectedBookId || !initialized) return null;
+  if (meet.candidates.length === 0 || meet.selectedBookId || meet.votingPointsRevealed || !initialized) return null;
 
   return (
     <div className="bg-white rounded-xl border border-warm-gray p-6">
@@ -647,6 +647,22 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
     }
   };
 
+  const clearSelectedDate = async () => {
+    setError('');
+    try {
+      await api(`/meets/${meet.id}`, { method: 'PUT', body: JSON.stringify({ selectedDate: null }) });
+      onUpdate();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  const dateOptions = [...meet.dateOptions].sort((a, b) => Date.parse(a.dateTime) - Date.parse(b.dateTime));
+  // One column per member who answered anywhere, so every row lines up with the header
+  const voters = [...new Map(dateOptions.flatMap(opt => opt.votes).map(v => [v.userId, v.username])).entries()]
+    .map(([userId, username]) => ({ userId, username }))
+    .sort((a, b) => a.username.localeCompare(b.username));
+
   const availabilityOptions = [
     { value: 'available', label: t('meetDetail.available'), icon: Check, color: 'text-sage-dark bg-sage/20' },
     { value: 'not_available', label: t('meetDetail.notAvailable'), icon: X, color: 'text-red-500 bg-red-50' },
@@ -671,7 +687,7 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
             if (!showAddDate) {
               // Set default date: last date option + 1 day, or today at 19:00
               if (meet.dateOptions.length > 0) {
-                const lastOpt = meet.dateOptions[meet.dateOptions.length - 1]!;
+                const lastOpt = dateOptions[dateOptions.length - 1]!;
                 const lastDate = new Date(lastOpt.dateTime);
                 lastDate.setDate(lastDate.getDate() + 1);
                 setNewDateTime(toLocalDateTimeInput(lastDate));
@@ -691,7 +707,11 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
         <div className="p-3 bg-sage/10 rounded-lg border border-sage/20 mb-4">
           <div className="flex items-center gap-2">
             <Check className="w-5 h-5 text-sage-dark" />
-            <span className="font-medium text-brown">{t('meetDetail.selectedDate', { date: formatDateTime(meet.selectedDate) })}</span>
+            <span className="font-medium text-brown flex-1">{t('meetDetail.selectedDate', { date: formatDateTime(meet.selectedDate) })}</span>
+            {isHostOrAdmin && isDraft && (
+              <button onClick={clearSelectedDate} title={t('meetDetail.clearSelectedDate')} aria-label={t('meetDetail.clearSelectedDate')}
+                className="p-1.5 text-red-400 hover:bg-red-50 rounded-lg"><X className="w-4 h-4" /></button>
+            )}
           </div>
         </div>
       )}
@@ -706,7 +726,7 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
 
       {meet.dateOptions.length > 0 && isDraft && (
         <div className="space-y-2">
-          {meet.dateOptions.map(opt => (
+          {dateOptions.map(opt => (
             <div key={opt.id} className="flex items-center justify-between p-3 bg-cream/50 rounded-lg">
               <span className="text-sm text-brown">{formatDateTime(opt.dateTime)}</span>
               {isHostOrAdmin && (
@@ -730,7 +750,7 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
             <thead>
               <tr className="border-b border-warm-gray">
                 <th className="text-left py-2 text-brown font-medium">{t('meetDetail.dateColumn')}</th>
-                {meet.dateOptions[0]?.votes.map(v => (
+                {voters.map(v => (
                   <th key={v.userId} className="text-center py-2 text-brown font-medium px-2">{v.username}</th>
                 ))}
                 <th className="text-center py-2 text-brown font-medium">{t('meetDetail.yourVote')}</th>
@@ -738,15 +758,16 @@ function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
               </tr>
             </thead>
             <tbody>
-              {meet.dateOptions.map(opt => (
+              {dateOptions.map(opt => (
                 <tr key={opt.id} className="border-b border-warm-gray-light">
                   <td className="py-3 text-brown">{formatDateTime(opt.dateTime)}</td>
-                  {opt.votes.map(v => {
-                    const av = availabilityOptions.find(a => a.value === v.availability);
+                  {voters.map(voter => {
+                    const availability = opt.votes.find(v => v.userId === voter.userId)?.availability;
+                    const av = availabilityOptions.find(a => a.value === availability);
                     return (
-                      <td key={v.userId} className="text-center py-3 px-2">
+                      <td key={voter.userId} className="text-center py-3 px-2">
                         {av ? (
-                          <span className={`inline-flex items-center justify-center w-7 h-7 rounded-full ${av.color}`}>
+                          <span title={av.label} className={`inline-flex items-center justify-center w-7 h-7 rounded-full ${av.color}`}>
                             <av.icon className="w-3.5 h-3.5" />
                           </span>
                         ) : (

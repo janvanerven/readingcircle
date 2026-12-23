@@ -47,7 +47,10 @@ export interface BookCommentResponse {
 
 export interface MeetSummary {
   id: string;
+  /** English wording; clients build their own from hostUsername and selectedBookTitle. */
   label: string;
+  hostUsername: string;
+  selectedBookTitle: string | null;
   phase: MeetPhase;
   selectedDate: string | null;
 }
@@ -142,6 +145,8 @@ export interface AggregatedRankingResponse {
 export interface LatestTop5Response {
   meetId: string;
   meetLabel: string;
+  hostUsername: string;
+  selectedBookTitle: string | null;
   userTop5s: {
     userId: string;
     username: string;
