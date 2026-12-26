@@ -6,7 +6,7 @@ A self-hosted book club web application for managing book selections, meetings, 
 
 - **Reading List** — Add, browse, search, and filter books with read/unread status
 - **Meets** — Organize book club meetings with phase-based workflow (Draft → Voting → Reading → Completed)
-- **Blind Voting** — Distribute points across candidate books, with reveal and tie-break
+- **Blind Voting** — Distribute points across candidate books, with reveal, tie-break and the option to start the vote over
 - **Availability Polling** — Members vote on proposed dates
 - **Top 5 Rankings** — After each meet, members rank their favourite books read so far. The group ranking counts every member once, with the list they handed in last
 - **Invite-Only Access** — Admin invites members via email with magic link registration, and can send an open invitation again or withdraw it

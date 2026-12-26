@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
-import { Vote, Minus, Plus, Eye } from 'lucide-react';
+import { Vote, Minus, Plus, Eye, RotateCcw } from 'lucide-react';
 import type { MeetDetailResponse } from '@readingcircle/shared';
 import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
-import { Alert, Badge, Button, Card, IconButton, Inset, SectionTitle } from '@/components/ui';
+import { Alert, Badge, Button, Card, ConfirmDialog, IconButton, Inset, SectionTitle } from '@/components/ui';
 
 export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   meet: MeetDetailResponse; onUpdate: () => void; isHostOrAdmin: boolean;
@@ -14,6 +14,8 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   const [submitting, setSubmitting] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState<'reveal' | 'reset' | null>(null);
+  const [changing, setChanging] = useState(false);
 
   // Serialised so that reloading the meet keeps unsubmitted points unless the saved votes changed
   const savedPoints = JSON.stringify(meet.candidates
@@ -44,17 +46,63 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
     }
   };
 
-  const revealScores = async () => {
+  const changeVoting = async (action: 'reveal' | 'reset') => {
     setError('');
+    setChanging(true);
     try {
-      await api(`/meets/${meet.id}/votes/reveal`, { method: 'POST' });
+      await api(`/meets/${meet.id}/votes/${action}`, { method: 'POST' });
+      setConfirming(null);
       onUpdate();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed');
+      setError(err instanceof Error ? err.message : t('common.actionFailed'));
+    } finally {
+      setChanging(false);
     }
   };
 
-  if (meet.candidates.length === 0 || meet.selectedBookId || meet.votingPointsRevealed || !initialized) return null;
+  const ask = (action: 'reveal' | 'reset') => {
+    setError('');
+    setConfirming(action);
+    // The confirmation names who has not voted, so it should not go by an old page
+    if (action === 'reveal') onUpdate();
+  };
+
+  if (meet.candidates.length === 0 || !initialized) return null;
+
+  if (meet.votingPointsRevealed) {
+    if (!isHostOrAdmin) return null;
+    return (
+      <Card>
+        <SectionTitle className="mb-4 flex items-center gap-2">
+          <Vote className="text-primary" />
+          {t('meetDetail.votingClosed')}
+        </SectionTitle>
+        <p className="text-sm text-muted mb-4">{t('meetDetail.votingClosedHint')}</p>
+        <Button onClick={() => ask('reset')}>
+          <RotateCcw /> {t('meetDetail.resetVoting')}
+        </Button>
+        <ConfirmDialog
+          open={confirming === 'reset'}
+          title={t('meetDetail.resetTitle')}
+          confirmLabel={t('meetDetail.resetVoting')}
+          busyLabel={t('meetDetail.resetting')}
+          keepLabel={t('meetDetail.keepVotes')}
+          danger
+          busy={changing}
+          error={error}
+          onConfirm={() => changeVoting('reset')}
+          onClose={() => setConfirming(null)}
+        >
+          <p>{t('meetDetail.resetMeans')}</p>
+          <p>{t('meetDetail.resetKeeps')}</p>
+        </ConfirmDialog>
+      </Card>
+    );
+  }
+
+  if (meet.selectedBookId) return null;
+
+  const notVoted = meet.voteStatus.filter(v => !v.hasVoted).map(v => v.username);
 
   return (
     <Card>
@@ -63,7 +111,7 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
         {t('meetDetail.voteOnCandidates')}
       </SectionTitle>
 
-      {error && <Alert className="mb-4">{error}</Alert>}
+      {error && !confirming && <Alert className="mb-4">{error}</Alert>}
 
       {/* Vote status */}
       <Inset className="mb-4 p-3">
@@ -110,12 +158,32 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
         <Button variant="primary" onClick={submitVotes} disabled={submitting || remaining !== 0}>
           {submitting ? t('meetDetail.submitting') : hasVoted ? t('meetDetail.updateVotes') : t('meetDetail.submitVotes')}
         </Button>
-        {isHostOrAdmin && !meet.votingPointsRevealed && (
-          <Button onClick={revealScores}>
+        {isHostOrAdmin && (
+          <Button onClick={() => ask('reveal')}>
             <Eye /> {t('meetDetail.revealScores')}
           </Button>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirming === 'reveal'}
+        title={t('meetDetail.revealTitle')}
+        confirmLabel={t('meetDetail.revealScores')}
+        busyLabel={t('meetDetail.revealing')}
+        keepLabel={t('meetDetail.keepVotingOpen')}
+        busy={changing}
+        error={error}
+        onConfirm={() => changeVoting('reveal')}
+        onClose={() => setConfirming(null)}
+      >
+        <p className="font-bold">
+          {notVoted.length > 0
+            ? t('meetDetail.notVotedYet', { names: notVoted.join(', ') })
+            : t('meetDetail.everyoneVoted')}
+        </p>
+        <p>{t('meetDetail.revealMeans')}</p>
+        <p>{t('meetDetail.revealReopen')}</p>
+      </ConfirmDialog>
     </Card>
   );
 }

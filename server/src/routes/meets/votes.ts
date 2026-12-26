@@ -9,7 +9,7 @@ import { getTopCandidateBookIds, isHostOrAdmin } from './shared';
 
 const POINTS_MESSAGE = 'Each vote must have a non-negative integer for points';
 
-/** Blind point voting on the candidates, the reveal and tie-breaking. */
+/** Blind point voting on the candidates, the reveal, starting over and tie-breaking. */
 export const voteRoutes = Router();
 
 // Submit/update votes
@@ -97,6 +97,35 @@ voteRoutes.post('/:id/votes/reveal', (req: Request, res: Response, next: NextFun
       .set({ votingPointsRevealed: true, updatedAt: now })
       .where(eq(schema.meets.id, req.params.id as string))
       .run();
+
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Start the vote over after a reveal: clears every point vote and makes voting blind again
+voteRoutes.post('/:id/votes/reset', (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const meetId = req.params.id as string;
+    sqlite.transaction(() => {
+      const meet = db.select().from(schema.meets).where(eq(schema.meets.id, meetId)).get();
+      if (!meet) throw new AppError(404, 'Meet not found');
+      if (!isHostOrAdmin(meet, req.user!.id, req.user!.isAdmin)) {
+        throw new AppError(403, 'Only the host or an admin can reset the voting');
+      }
+      if (meet.phase !== 'voting') throw new AppError(400, 'Voting can only be reset during the voting phase');
+      if (!meet.votingPointsRevealed) throw new AppError(400, 'Voting can only be reset after scores are revealed');
+
+      db.delete(schema.meetCandidateVotes)
+        .where(eq(schema.meetCandidateVotes.meetId, meetId))
+        .run();
+      // A book picked on the old scores no longer stands
+      db.update(schema.meets)
+        .set({ votingPointsRevealed: false, selectedBookId: null, updatedAt: new Date().toISOString() })
+        .where(eq(schema.meets.id, meetId))
+        .run();
+    })();
 
     res.json({ ok: true });
   } catch (err) {
