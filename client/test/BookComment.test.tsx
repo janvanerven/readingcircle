@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookCommentResponse } from '@readingcircle/shared';
@@ -70,17 +70,17 @@ describe('a comment on a book', () => {
     const user = userEvent.setup();
     const requests = serve();
     const onChanged = vi.fn();
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirm);
     // An admin who is not the author can delete, not edit
     render(<BookComment comment={comment} canEdit={false} canDelete onChanged={onChanged} />);
     expect(screen.queryByRole('button', { name: 'Edit comment' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Delete comment' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete this comment?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Keep comment' }));
     expect(requests).toEqual([]);
 
-    confirm.mockReturnValue(true);
     await user.click(screen.getByRole('button', { name: 'Delete comment' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Delete comment' }));
     expect(requests).toEqual([{ url: '/api/books/b1/comments/c1', method: 'DELETE', body: undefined }]);
     expect(onChanged).toHaveBeenCalledOnce();
   });

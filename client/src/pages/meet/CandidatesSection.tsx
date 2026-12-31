@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { BookOpen, AlertTriangle, Check, X } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
-import type { MeetDetailResponse, BookResponse } from '@readingcircle/shared';
-import { Alert, Badge, Button, Card, IconButton, Input, Inset, SectionTitle, Select } from '@/components/ui';
+import type { CandidateResponse, MeetDetailResponse, BookResponse } from '@readingcircle/shared';
+import { Alert, Badge, Button, Card, IconButton, Input, Inset, MailNote, SectionTitle, Select, useConfirm } from '@/components/ui';
 
 type BookFilterValue = 'unread' | 'read' | 'all';
 
@@ -19,6 +19,7 @@ export function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
   const [adding, setAdding] = useState(false);
   const [bookFilter, setBookFilter] = useState<BookFilterValue>('unread');
   const [error, setError] = useState('');
+  const [ask, dialog] = useConfirm();
 
   const addCandidate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,28 +42,34 @@ export function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
     }
   };
 
-  const selectBook = async (bookId: string) => {
-    setError('');
-    try {
+  const selectBook = (candidate: CandidateResponse) => ask({
+    title: t('meetDetail.chooseBookTitle', { title: candidate.bookTitle }),
+    body: <>
+      <p>{t(meet.phase === 'draft' ? 'meetDetail.chooseBookDraftMeans' : 'meetDetail.chooseBookMeans')}</p>
+      <MailNote sends={false}>{t(meet.emailEnabled ? 'mail.laterReading' : 'mail.none')}</MailNote>
+    </>,
+    confirmLabel: t('meetDetail.selectThisBook'),
+    keepLabel: t('progress.notYet'),
+    action: async () => {
       await api(`/meets/${meet.id}/candidates/select`, {
         method: 'POST',
-        body: JSON.stringify({ bookId }),
+        body: JSON.stringify({ bookId: candidate.bookId }),
       });
       onUpdate();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed');
-    }
-  };
+    },
+  });
 
-  const removeCandidate = async (candidateId: string) => {
-    setError('');
-    try {
-      await api(`/meets/${meet.id}/candidates/${candidateId}`, { method: 'DELETE' });
+  const removeCandidate = (candidate: CandidateResponse) => ask({
+    title: t('meetDetail.removeCandidateTitle', { title: candidate.bookTitle }),
+    body: <><p>{t('meetDetail.removeCandidateMeans')}</p><MailNote sends={false}>{t('mail.none')}</MailNote></>,
+    confirmLabel: t('meetDetail.removeCandidate'),
+    keepLabel: t('meetDetail.keepCandidate'),
+    danger: true,
+    action: async () => {
+      await api(`/meets/${meet.id}/candidates/${candidate.id}`, { method: 'DELETE' });
       onUpdate();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed');
-    }
-  };
+    },
+  });
 
   const candidateBookIds = new Set(meet.candidates.map(c => c.bookId));
   const availableBooks = books
@@ -80,7 +87,7 @@ export function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
   const canSelectAfterReveal = meet.phase === 'voting' && isRevealed && !meet.selectedBookId;
 
   return (
-    <Card>
+    <Card id="books" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-4">
         <SectionTitle className="flex items-center gap-2">
           <BookOpen className="text-primary" />
@@ -120,7 +127,7 @@ export function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
           <Input type="text" value={motivation} onChange={e => setMotivation(e.target.value)}
             placeholder={t('meetDetail.motivation')} />
           <div className="flex gap-2">
-            <Button variant="primary" type="submit" disabled={adding || !selectedBookId}>{t('common.add')}</Button>
+            <Button variant="primary" type="submit" busy={adding} disabled={!selectedBookId}>{t('common.add')}</Button>
             <Button variant="quiet" onClick={() => setShowAddCandidate(false)}>{t('common.cancel')}</Button>
           </div>
         </Inset>
@@ -163,14 +170,14 @@ export function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
                 <div className="flex gap-1">
                   {/* Draft: select only if single candidate */}
                   {isHostOrAdmin && canSelectInDraft && (
-                    <IconButton tone="primary" onClick={() => selectBook(c.bookId)} label={t('meetDetail.selectThisBook')}><Check /></IconButton>
+                    <Button variant={canSelectAfterReveal ? 'primary' : 'default'} onClick={() => selectBook(c)}>{t('meetDetail.selectThisBook')}</Button>
                   )}
                   {/* Voting revealed: select only top candidates */}
                   {isHostOrAdmin && canSelectAfterReveal && isTopCandidate && (
-                    <IconButton tone="primary" onClick={() => selectBook(c.bookId)} label={t('meetDetail.selectThisBook')}><Check /></IconButton>
+                    <Button variant={canSelectAfterReveal ? 'primary' : 'default'} onClick={() => selectBook(c)}>{t('meetDetail.selectThisBook')}</Button>
                   )}
                   {isHostOrAdmin && meet.phase === 'draft' && (
-                    <IconButton tone="danger" onClick={() => removeCandidate(c.id)} label={t('meetDetail.removeCandidate')}><X /></IconButton>
+                    <IconButton tone="danger" onClick={() => removeCandidate(c)} label={t('meetDetail.removeCandidate')}><X /></IconButton>
                   )}
                 </div>
               </div>
@@ -178,6 +185,10 @@ export function CandidatesSection({ meet, books, isHostOrAdmin, onUpdate }: {
           })}
         </div>
       )}
+      {meet.candidates.length === 0 && !showAddCandidate && !meet.selectedBookId && (
+        <p className="text-sm text-muted">{t('meetDetail.noCandidates')}</p>
+      )}
+      {dialog}
     </Card>
   );
 }

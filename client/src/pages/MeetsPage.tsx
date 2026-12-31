@@ -6,7 +6,8 @@ import { Calendar, Plus, MapPin } from 'lucide-react';
 import { formatDateTime, meetLabel } from '@/lib/utils';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, MeetPhase } from '@readingcircle/shared';
-import { Alert, Button, Card, EmptyState, Input, Label, LinkRow, Loading, PageTitle, RowList, SectionTitle, Textarea } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
+import { Alert, Badge, Button, Card, EmptyState, Input, Label, LinkRow, Loading, MailNote, PageTitle, RowList, SectionTitle, Textarea } from '@/components/ui';
 
 type MeetWithLabel = MeetResponse & { label: string };
 
@@ -95,6 +96,10 @@ export function MeetsPage() {
       {showCreate && (
         <Card as="form" onSubmit={handleCreate} className="space-y-4">
           <SectionTitle as="h3">{t('meets.createNewMeet')}</SectionTitle>
+          <div className="space-y-2">
+            <p className="text-sm text-muted">{t('meets.createMeans')}</p>
+            <MailNote sends={false}>{t('mail.noneDraft')}</MailNote>
+          </div>
           {createError && <Alert>{createError}</Alert>}
           <div>
             <Label htmlFor="meet-location">{t('meets.locationLabel')}</Label>
@@ -116,7 +121,7 @@ export function MeetsPage() {
             />
           </div>
           <div className="flex gap-3">
-            <Button variant="primary" type="submit" disabled={creating}>
+            <Button variant="primary" type="submit" busy={creating}>
               {creating ? t('meets.creating') : t('meets.create')}
             </Button>
             <Button variant="quiet" onClick={() => setShowCreate(false)}>
@@ -142,7 +147,9 @@ export function MeetsPage() {
                   <div className="min-w-0">
                     <SectionTitle as="h3">{meetLabel(meet)}</SectionTitle>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-sm text-muted">
-                      <span>{t('meets.host', { name: meet.hostUsername })}</span>
+                      <span className="flex items-center gap-1.5">
+                        <Avatar userId={meet.hostId} username={meet.hostUsername} size="sm" /> {t('meets.host', { name: meet.hostUsername })}
+                      </span>
                       {meet.location && (
                         <span className="flex items-center gap-1">
                           <MapPin /> {meet.location}
@@ -158,6 +165,7 @@ export function MeetsPage() {
                           </span>
                         );
                       })()}
+                      {!!meet.todo?.length && <Badge tone="attention">{t('meets.yourTurn')}</Badge>}
                     </div>
                   </div>
                 </LinkRow>

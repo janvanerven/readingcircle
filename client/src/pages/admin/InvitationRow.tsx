@@ -6,13 +6,12 @@ import { Badge, IconButton } from '@/components/ui';
 
 interface Props {
   invitation: InvitationResponse;
-  busy: boolean;
   onResend: (invitation: InvitationResponse) => void;
   onWithdraw: (invitation: InvitationResponse) => void;
 }
 
 /** One sent invitation. While it has not been accepted it can be sent again or withdrawn. */
-export function InvitationRow({ invitation, busy, onResend, onWithdraw }: Props) {
+export function InvitationRow({ invitation, onResend, onWithdraw }: Props) {
   const { t } = useTranslation();
   const expired = new Date(invitation.expiresAt) < new Date();
 
@@ -33,11 +32,11 @@ export function InvitationRow({ invitation, busy, onResend, onWithdraw }: Props)
         </Badge>
         {!invitation.used && (
           <>
-            <IconButton onClick={() => onResend(invitation)} disabled={busy}
+            <IconButton onClick={() => onResend(invitation)}
               title={t('admin.resendInvitation')} label={t('admin.resendInvitationTo', { email: invitation.email })}>
               <Send />
             </IconButton>
-            <IconButton tone="danger" onClick={() => onWithdraw(invitation)} disabled={busy}
+            <IconButton tone="danger" onClick={() => onWithdraw(invitation)}
               title={t('admin.withdrawInvitation')} label={t('admin.withdrawInvitationFor', { email: invitation.email })}>
               <X />
             </IconButton>

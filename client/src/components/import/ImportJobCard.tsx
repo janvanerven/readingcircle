@@ -6,7 +6,7 @@ import type { ImportJob, ImportJobCommitResult, ImportJobRow } from '@readingcir
 import { ErrorAlert } from './ErrorAlert';
 import { ImportStartForm } from './ImportStartForm';
 import { ImportReviewTable, type RowUpdate } from './ImportReviewTable';
-import { Alert, Button, Card, Loading, SectionTitle } from '@/components/ui';
+import { Alert, Button, Card, Loading, SectionTitle, Spinner, useConfirm } from '@/components/ui';
 
 const POLL_MS = 2000;
 
@@ -21,6 +21,7 @@ export function ImportJobCard() {
   const [error, setError] = useState('');
   const [pollError, setPollError] = useState('');
   const [notice, setNotice] = useState('');
+  const [ask, dialog] = useConfirm();
 
   // Resume an unfinished job after a reload
   useEffect(() => {
@@ -104,20 +105,26 @@ export function ImportJobCard() {
   };
 
   /** Cancels a pending or running job, deletes a finished one. */
-  const remove = async (confirmText: string, doneNotice = '') => {
-    if (!job || !confirm(confirmText)) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api(`/import-jobs/${job.id}`, { method: 'DELETE' });
-      reset();
-      setNotice(doneNotice);
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 404) reset();
-      else setError(errorMessage(err, t('importJob.networkError')));
-    } finally {
-      setBusy(false);
-    }
+  const remove = (kind: 'cancel' | 'discard') => {
+    if (!job) return;
+    const cancelling = kind === 'cancel';
+    ask({
+      title: t(cancelling ? 'importJob.cancelTitle' : 'importJob.discardTitle'),
+      body: <p>{t(cancelling ? 'importJob.confirmCancel' : 'importJob.confirmDiscard')}</p>,
+      confirmLabel: t(cancelling ? 'importJob.cancelLookup' : 'importJob.discard'),
+      keepLabel: t(cancelling ? 'importJob.keepLooking' : 'importJob.keepReviewing'),
+      danger: true,
+      action: async () => {
+        try {
+          await api(`/import-jobs/${job.id}`, { method: 'DELETE' });
+        } catch (err: unknown) {
+          // Already gone is what was asked for
+          if (!(err instanceof ApiError && err.status === 404)) throw new Error(errorMessage(err, t('importJob.networkError')), { cause: err });
+        }
+        reset();
+        if (cancelling) setNotice(t('importJob.cancelled'));
+      },
+    });
   };
 
   const commit = async () => {
@@ -173,7 +180,7 @@ export function ImportJobCard() {
       {pollError && <ErrorAlert message={pollError} />}
 
       {loading ? (
-        <Loading>{t('common.loading')}</Loading>
+        <Loading inline>{t('common.loading')}</Loading>
       ) : result ? (
         <div className="space-y-3">
           <Alert tone="success">
@@ -194,7 +201,7 @@ export function ImportJobCard() {
       ) : processing ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-ink font-bold">{t('importJob.lookingUp')}</span>
+            <span className="flex items-center gap-2 text-ink font-bold"><Spinner className="text-primary" /> {t('importJob.lookingUp')}</span>
             <span className="text-muted">{t('importJob.progress', { processed: job.processed, total: job.total })}</span>
           </div>
           <div
@@ -209,7 +216,7 @@ export function ImportJobCard() {
           </div>
           <p className="text-xs text-muted">{t('importJob.canLeave')}</p>
           <Button disabled={busy}
-            onClick={() => remove(t('importJob.confirmCancel'), t('importJob.cancelled'))}>
+            onClick={() => remove('cancel')}>
             {t('importJob.cancelLookup')}
           </Button>
         </div>
@@ -221,7 +228,7 @@ export function ImportJobCard() {
           saving={savingRows > 0}
           onUpdateRow={updateRow}
           onCommit={commit}
-          onDiscard={() => remove(t('importJob.confirmDiscard'))}
+          onDiscard={() => remove('discard')}
         />
       ) : (
         <div className="space-y-3">
@@ -231,6 +238,7 @@ export function ImportJobCard() {
           <Button onClick={reset}>{t('importJob.startAnother')}</Button>
         </div>
       )}
+      {dialog}
     </Card>
   );
 }

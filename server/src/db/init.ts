@@ -174,6 +174,25 @@ export function initializeDatabase(sqlite: DatabaseType) {
   // Meets already voting were announced before this column existed
   sqlite.exec(`UPDATE meets SET voting_notified_at = updated_at WHERE phase = 'voting' AND voting_notified_at IS NULL`);
 
+
+  addColumn('meets', 'voting_started_at', 'TEXT');
+  addColumn('meets', 'auto_reminder_at', 'TEXT');
+  addColumn('meets', 'manual_reminder_at', 'TEXT');
+  // For a vote that was already open when reminders arrived, the days count from the upgrade
+  sqlite.prepare(`UPDATE meets SET voting_started_at = ? WHERE phase = 'voting' AND voting_started_at IS NULL`)
+    .run(new Date().toISOString());
+
+  // Profile pictures live in the database, so that the one backup file holds everything
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS user_avatars (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      id TEXT NOT NULL UNIQUE,
+      mime TEXT NOT NULL,
+      data BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `);
+
   // Server-side refresh sessions
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS refresh_sessions (

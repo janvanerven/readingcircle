@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { Settings, User, Lock, Globe, Mail, SunMoon, Sun, Moon, Monitor } from 'lucide-react';
 import { PASSWORD_REQUIREMENTS, USERNAME_REQUIREMENTS } from '@readingcircle/shared';
 import { getDensity, getThemeChoice, setDensity, setThemeChoice, type Density, type ThemeChoice } from '@/lib/theme';
+import { AvatarCard } from './settings/AvatarCard';
 import { Alert, Button, Card, ChoiceGroup, Input, Label, PageTitle, SectionTitle, Select } from '@/components/ui';
 
 export function SettingsPage() {
@@ -145,6 +146,9 @@ export function SettingsPage() {
         {t('settings.title')}
       </PageTitle>
 
+      <div className="gap-6 lg:columns-2 *:mb-6 *:break-inside-avoid">
+      <AvatarCard />
+
       {/* Change Username */}
       <Card className="space-y-4">
         <SectionTitle className="flex items-center gap-2">
@@ -182,7 +186,7 @@ export function SettingsPage() {
           </div>
           <Button variant="primary"
             type="submit"
-            disabled={usernameSubmitting}
+            busy={usernameSubmitting}
           >
             {usernameSubmitting ? t('settings.updating') : t('settings.updateUsername')}
           </Button>
@@ -225,7 +229,7 @@ export function SettingsPage() {
           </div>
           <Button variant="primary"
             type="submit"
-            disabled={emailSubmitting}
+            busy={emailSubmitting}
           >
             {emailSubmitting ? t('settings.updating') : t('settings.updateEmail')}
           </Button>
@@ -278,7 +282,7 @@ export function SettingsPage() {
           </div>
           <Button variant="primary"
             type="submit"
-            disabled={passwordSubmitting}
+            busy={passwordSubmitting}
           >
             {passwordSubmitting ? t('settings.updating') : t('settings.updatePassword')}
           </Button>
@@ -337,6 +341,7 @@ export function SettingsPage() {
           <p className="text-xs text-muted mt-1.5">{t('settings.densityNote')}</p>
         </div>
       </Card>
+      </div>
     </div>
   );
 }

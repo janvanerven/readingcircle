@@ -32,7 +32,7 @@ export function CoversSection() {
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary"
           onClick={fetchCovers}
-          disabled={fetching}
+          busy={fetching}
         >
           <Image />
           {fetching ? t('admin.fetchingCovers') : t('admin.fetchCovers')}

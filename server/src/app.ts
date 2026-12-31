@@ -12,6 +12,8 @@ import { meetRoutes } from './routes/meets';
 import { invitationRoutes } from './routes/invitations';
 import { exportRoutes } from './routes/export';
 import { importJobRoutes } from './routes/importJobs';
+import { avatarRoutes } from './routes/avatars';
+import { technicalRoutes } from './routes/technical';
 import { errorHandler } from './middleware/error';
 
 /** Builds the Express app. Does not touch the database schema or start listening. */
@@ -37,11 +39,11 @@ export function createApp() {
     strictTransportSecurity: APP_USES_HTTPS,
   }));
 
-  // Global API rate limit (/auth/refresh and /import-jobs have their own, looser limiters)
+  // Global API rate limit (/auth/refresh and /import-jobs have their own, looser limiters; a page can show many /avatars)
   app.use('/api', rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 200,
-    skip: (req) => req.path === '/auth/refresh' || req.path.startsWith('/import-jobs'),
+    skip: (req) => req.path === '/auth/refresh' || req.path.startsWith('/import-jobs') || req.path.startsWith('/avatars/'),
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests, please try again later' },
@@ -70,6 +72,8 @@ export function createApp() {
   app.use('/api/invitations', invitationRoutes);
   app.use('/api/export', exportRoutes);
   app.use('/api/import-jobs', importJobRoutes);
+  app.use('/api/avatars', avatarRoutes);
+  app.use('/api/technical', technicalRoutes);
 
   // API 404 handler — must come before SPA wildcard
   app.all('/api/{*splat}', (_req, res) => {

@@ -5,7 +5,9 @@ import { eq, and, sql, inArray } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
 import type { MeetPhase } from '@readingcircle/shared';
 import { idField, isoDate, optionalText, parseBody, z } from '../../utils/body';
-import { sendVotingOpenedEmail, sendBookSelectedEmail } from '../../services/email';
+import { isSmtpConfigured, sendVotingOpenedEmail, sendBookSelectedEmail } from '../../services/email';
+import { getGeneralSettings } from '../../services/settings';
+import { activeMembers, describeReminders, getPendingVoters } from '../../services/reminders';
 import { getMeetLabel, isHostOrAdmin } from './shared';
 
 const MEET_PHASES = ['draft', 'voting', 'reading', 'completed', 'cancelled'] as const satisfies readonly MeetPhase[];
@@ -19,7 +21,11 @@ const MEET_TEXT_FIELDS = {
 export const coreRoutes = Router();
 
 // List all meets
-coreRoutes.get('/', (_req: Request, res: Response) => {
+coreRoutes.get('/', (req: Request, res: Response) => {
+  // What the reader still has to do, so that the home page can say so
+  const todo = new Map(db.select().from(schema.meets).where(eq(schema.meets.phase, 'voting')).all()
+    .map(meet => [meet.id, getPendingVoters(meet).find(p => p.userId === req.user!.id)?.tasks ?? []]));
+
   const meets = db
     .select({
       id: schema.meets.id,
@@ -42,6 +48,7 @@ coreRoutes.get('/', (_req: Request, res: Response) => {
     .map(m => ({
       ...m,
       label: getMeetLabel(m.hostUsername!, m.selectedBookTitle),
+      todo: todo.get(m.id) ?? [],
     }));
 
   res.json(meets);
@@ -225,6 +232,9 @@ coreRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
       ))
       .all();
 
+    const record = db.select().from(schema.meets).where(eq(schema.meets.id, meet.id)).get()!;
+    const general = getGeneralSettings();
+
     res.json({
       ...meet,
       label: getMeetLabel(meet.hostUsername!, meet.selectedBookTitle),
@@ -233,6 +243,11 @@ coreRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
       top5Entries,
       voteStatus,
       myVotes,
+      emailEnabled: isSmtpConfigured(),
+      emailRecipients: activeMembers().filter(m => m.email).length,
+      votingAnnounced: !!record.votingNotifiedAt,
+      reminderDays: isSmtpConfigured() && general.remindersEnabled ? general.reminderDays : null,
+      reminders: describeReminders(record),
     });
   } catch (err) {
     next(err);
@@ -268,7 +283,7 @@ coreRoutes.post('/', (req: Request, res: Response, next: NextFunction) => {
       location: location || null,
       description: description || null,
       votingPointsRevealed: false,
-      label: `Draft Meet by ${req.user!.username}`,
+      label: `Meet hosted by ${req.user!.username}`,
       createdAt: now,
       updatedAt: now,
     });
@@ -396,6 +411,7 @@ coreRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
         .set({
           phase,
           ...(announceVoting && { votingNotifiedAt: now }),
+          ...(phase === 'voting' && { votingStartedAt: now, autoReminderAt: null, manualReminderAt: null }),
           ...(phase === 'draft' && { votingPointsRevealed: false }),
           ...(clearSelectedBook && { selectedBookId: null }),
           updatedAt: now,
@@ -407,10 +423,7 @@ coreRoutes.post('/:id/phase', (req: Request, res: Response, next: NextFunction) 
     })();
 
     // Send email notifications OUTSIDE transaction (fire-and-forget)
-    const recipients = db.select({ email: schema.users.email, locale: schema.users.locale })
-      .from(schema.users)
-      .where(and(eq(schema.users.isTemporary, false), sql`${schema.users.disabledAt} IS NULL`))
-      .all();
+    const recipients = activeMembers().filter(m => m.email);
 
     if (result.announceVoting) {
       const host = db.select({ username: schema.users.username })

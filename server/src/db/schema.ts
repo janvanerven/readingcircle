@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, blob, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
 import type { BookLookupResult, ImportBookFields, ImportJobRow } from '@readingcircle/shared';
 
 export const users = sqliteTable('users', {
@@ -13,6 +13,15 @@ export const users = sqliteTable('users', {
   updatedAt: text('updated_at').notNull(),
   locale: text('locale').notNull().default('en'),
   disabledAt: text('disabled_at'),
+});
+
+// Profile pictures. The id is random, changes with every upload and is the picture's address.
+export const userAvatars = sqliteTable('user_avatars', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  id: text('id').notNull().unique(),
+  mime: text('mime').notNull(),
+  data: blob('data', { mode: 'buffer' }).notNull(),
+  createdAt: text('created_at').notNull(),
 });
 
 export const invitations = sqliteTable('invitations', {
@@ -60,6 +69,10 @@ export const meets = sqliteTable('meets', {
   description: text('description'),
   votingPointsRevealed: integer('voting_points_revealed', { mode: 'boolean' }).notNull().default(false),
   votingNotifiedAt: text('voting_notified_at'),
+  // The running vote: when it opened, and which reminders went out since
+  votingStartedAt: text('voting_started_at'),
+  autoReminderAt: text('auto_reminder_at'),
+  manualReminderAt: text('manual_reminder_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -163,7 +176,8 @@ export const importJobRows = sqliteTable('import_job_rows', {
   attempts: integer('attempts').notNull().default(0),
 });
 
-// Small facts about this installation, such as whether the book seed was applied
+// Small facts about this installation, such as whether the book seed was applied, and the settings
+// a Technical Admin saved in the app (services/settings.ts)
 export const appMeta = sqliteTable('app_meta', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

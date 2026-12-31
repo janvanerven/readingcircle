@@ -41,7 +41,8 @@ export function BackupSection() {
         <p className="text-sm text-muted">{t('admin.databaseBackupDesc')}</p>
         <Button variant="primary"
           onClick={downloadDatabase}
-          disabled={busy !== null}
+          busy={busy === 'database'}
+          disabled={busy === 'json'}
         >
           <Database />
           {busy === 'database' ? t('admin.exporting') : t('admin.databaseBackupButton')}
@@ -52,7 +53,8 @@ export function BackupSection() {
         <p className="text-sm text-muted">{t('admin.exportBackupDesc')}</p>
         <Button
           onClick={downloadJson}
-          disabled={busy !== null}
+          busy={busy === 'json'}
+          disabled={busy === 'database'}
         >
           <Download />
           {busy === 'json' ? t('admin.exporting') : t('admin.exportButton')}

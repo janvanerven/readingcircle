@@ -1,10 +1,12 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { randomBytes } from 'crypto';
+import express, { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
 import { eq, and, inArray, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/error';
 import { revokeUserSessions } from '../services/sessions';
-import { createPasswordReset } from '../services/auth';
+import { AVATAR_MAX_BYTES, type AvatarsResponse } from '@readingcircle/shared';
+import { createPasswordReset, removedUsername } from '../services/auth';
 import { getPasswordResetUrl } from '../services/email';
 
 export const userRoutes = Router();
@@ -70,6 +72,41 @@ userRoutes.get('/profiles', (_req: Request, res: Response) => {
 
   profiles.sort((a, b) => b.hostCount - a.hostCount);
   res.json(profiles);
+});
+
+// Profile pictures of everyone who has one
+userRoutes.get('/avatars', (_req: Request, res: Response) => {
+  const avatars = db.select({ userId: schema.userAvatars.userId, id: schema.userAvatars.id }).from(schema.userAvatars).all();
+  res.json(Object.fromEntries(avatars.map(a => [a.userId, a.id])) satisfies AvatarsResponse);
+});
+
+/** The type of a picture by its first bytes, whatever the request says it is. */
+function sniffImage(data: Buffer): string | null {
+  if (data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg';
+  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+// The browser has already cut the picture to a small square, so the limit is low
+userRoutes.put('/me/avatar', express.raw({ type: 'image/*', limit: AVATAR_MAX_BYTES }), (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data: unknown = req.body;
+    const mime = Buffer.isBuffer(data) ? sniffImage(data) : null;
+    if (!Buffer.isBuffer(data) || !mime) throw new AppError(400, 'Choose a JPEG, PNG or WebP picture');
+
+    const avatar = { id: randomBytes(16).toString('hex'), mime, data, createdAt: new Date().toISOString() };
+    db.insert(schema.userAvatars).values({ userId: req.user!.id, ...avatar })
+      .onConflictDoUpdate({ target: schema.userAvatars.userId, set: avatar }).run();
+    res.json({ id: avatar.id });
+  } catch (err) {
+    next(err);
+  }
+});
+
+userRoutes.delete('/me/avatar', (req: Request, res: Response) => {
+  db.delete(schema.userAvatars).where(eq(schema.userAvatars.userId, req.user!.id)).run();
+  res.json({ ok: true });
 });
 
 // Mark book as read
@@ -177,17 +214,6 @@ userRoutes.patch('/:id/admin', requireAdmin, (req: Request, res: Response, next:
   }
 });
 
-// Usernames are unique, so a removed member gives theirs up for whoever registers next. The suffix
-// can't be typed: parentheses don't pass isValidUsername.
-function removedUsername(username: string): string {
-  for (let n = 1; ; n++) {
-    const name = n === 1 ? `${username} (removed)` : `${username} (removed ${n})`;
-    const taken = db.select({ id: schema.users.id }).from(schema.users)
-      .where(sql`lower(${schema.users.username}) = lower(${name})`).get();
-    if (!taken) return name;
-  }
-}
-
 // A link with which a member can choose a new password, for an admin to pass on.
 // The way back in for a member when the app sends no email or theirs no longer works.
 userRoutes.post('/:id/reset-link', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
@@ -246,6 +272,7 @@ userRoutes.delete('/:id', requireAdmin, (req: Request, res: Response, next: Next
         .where(eq(schema.users.id, id))
         .run();
       db.delete(schema.passwordResetTokens).where(eq(schema.passwordResetTokens.userId, id)).run();
+      db.delete(schema.userAvatars).where(eq(schema.userAvatars.userId, id)).run();
       revokeUserSessions(id);
       return true;
     });

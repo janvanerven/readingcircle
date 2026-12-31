@@ -8,7 +8,7 @@ export function isHostOrAdmin(meet: { hostId: string }, userId: string, isAdmin:
 export function getMeetLabel(hostUsername: string, selectedBookTitle: string | null): string {
   return selectedBookTitle
     ? `${selectedBookTitle} at ${hostUsername}`
-    : `Draft Meet by ${hostUsername}`;
+    : `Meet hosted by ${hostUsername}`;
 }
 
 // Book ids of the candidates sharing the highest point total

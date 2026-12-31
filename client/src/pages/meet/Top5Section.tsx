@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { Trophy, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { Avatar } from '@/components/Avatar';
 import type { MeetDetailResponse, BookResponse, Top5EntryResponse } from '@readingcircle/shared';
 import { Alert, Button, Card, IconButton, Inset, RankBadge, SectionTitle, Select } from '@/components/ui';
 
@@ -165,7 +166,7 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
               );
             })}
 
-          <Button variant="primary" onClick={submitTop5} disabled={submitting || entries.length === 0}>
+          <Button variant="primary" onClick={submitTop5} busy={submitting} disabled={entries.length === 0}>
             {submitting ? t('meetDetail.saving') : t('meetDetail.saveTop5')}
           </Button>
         </Inset>
@@ -189,7 +190,7 @@ export function Top5Section({ meet, books, onUpdate }: { meet: MeetDetailRespons
       {/* Others' entries */}
       {Array.from(userGroups.entries()).map(([userId, userEntries]) => (
         <div key={userId} className="mb-4 last:mb-0">
-          <SectionTitle as="h3" className="mb-2">{t('meetDetail.usersTop5', { name: userEntries[0]?.username })}</SectionTitle>
+          <SectionTitle as="h3" className="mb-2 flex items-center gap-2"><Avatar userId={userEntries[0]!.userId} username={userEntries[0]!.username} size="sm" /> {t('meetDetail.usersTop5', { name: userEntries[0]?.username })}</SectionTitle>
           <ol className="space-y-1">
             {userEntries.sort((a, b) => a.rank - b.rank).map(e => (
               <li key={e.id} className="flex items-center gap-2 text-sm">

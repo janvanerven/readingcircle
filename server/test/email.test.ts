@@ -74,7 +74,7 @@ describe('meet emails', () => {
     await settle();
     const voting = mail.sent.find(m => m.to === 'jan@example.com')!;
     expect(voting.subject).toBe('Stemmen geopend: de bijeenkomst bij admin');
-    expect(voting.html).not.toContain('Draft Meet');
+    expect(voting.html).not.toContain('Meet hosted by');
     expect(mail.sent.find(m => m.to === 'admin@example.com')!.subject).toBe('Voting is open: the meet hosted by admin');
 
     mail.sent.length = 0;

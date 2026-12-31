@@ -1,5 +1,6 @@
 import nodemailer, { type Transporter } from 'nodemailer';
-import { APP_URL, APP_TIMEZONE } from '../config';
+import type { VotingTask } from '@readingcircle/shared';
+import { getGeneralSettings, getMailServer } from './settings';
 
 function escapeHtml(str: string): string {
   return str
@@ -16,38 +17,45 @@ function sanitizeSubject(str: string): string {
 }
 
 export function isSmtpConfigured(): boolean {
-  return !!process.env.SMTP_HOST;
+  return !!getMailServer();
 }
 
-let transporter: Transporter | null = null;
+// A Technical Admin can change the mail server while the app runs, so the connection is kept
+// only for as long as the settings it was made with
+let transport: { settings: string; transporter: Transporter } | null = null;
 
 function getTransporter(): Transporter {
-  if (!transporter) {
-    const host = process.env.SMTP_HOST;
-    if (!host) {
-      console.warn('SMTP not configured - emails will be logged to console');
-      transporter = nodemailer.createTransport({ jsonTransport: true });
-      return transporter;
-    }
-
-    transporter = nodemailer.createTransport({
-      host,
-      port: parseInt(process.env.SMTP_PORT || '587', 10),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
+  const server = getMailServer();
+  const settings = JSON.stringify(server);
+  if (transport?.settings !== settings) {
+    if (!server) console.warn('SMTP not configured - emails will be logged to console');
+    transport = {
+      settings,
+      transporter: server
+        ? nodemailer.createTransport({
+          host: server.host,
+          port: server.port,
+          secure: server.secure,
+          ...(server.user && { auth: { user: server.user, pass: server.pass } }),
+          // Someone may be waiting for the answer
+          connectionTimeout: 15_000,
+          greetingTimeout: 15_000,
+        })
+        : nodemailer.createTransport({ jsonTransport: true }),
+    };
   }
-  return transporter;
+  return transport.transporter;
 }
-
-const FROM = process.env.SMTP_FROM || 'noreply@readingcircle.local';
 
 export function getInvitationUrl(token: string): string {
-  return `${APP_URL}/join/${token}`;
+  return `${getGeneralSettings().appUrl}/join/${token}`;
 }
+
+export function getPasswordResetUrl(token: string): string {
+  return `${getGeneralSettings().appUrl}/reset-password/${token}`;
+}
+
+const getMeetUrl = (meetId: string) => `${getGeneralSettings().appUrl}/meets/${meetId}`;
 
 const emailStrings: Record<string, Record<string, string>> = {
   en: {
@@ -76,6 +84,17 @@ const emailStrings: Record<string, Record<string, string>> = {
     bookSelectedDate: 'The meet is scheduled for <strong>{{date}}</strong>.',
     bookSelectedHappy: 'Happy reading!',
     bookSelectedButton: 'View Meet',
+    // Reminder
+    reminderSubject: 'Reminder: your vote for {{label}}',
+    reminderBody: 'Voting for <strong>{{label}}</strong> is still open, and the circle is waiting for you. You still have to:',
+    reminderTask_books: 'share out your points over the books',
+    reminderTask_dates: 'say which dates suit you',
+    reminderWhy: 'You get this email because you have not finished voting. The host can close the vote at any time.',
+    reminderButton: 'Vote Now',
+    // Test
+    testSubject: 'Reading Circle can send email',
+    testBody: 'This is a test message. The mail server works, and the circle will get its emails.',
+    testButton: 'Open Reading Circle',
     // Common
     urlFallback: "If the button doesn't work, copy and paste this URL:",
     by: 'by',
@@ -106,6 +125,17 @@ const emailStrings: Record<string, Record<string, string>> = {
     bookSelectedDate: 'De bijeenkomst is gepland op <strong>{{date}}</strong>.',
     bookSelectedHappy: 'Veel leesplezier!',
     bookSelectedButton: 'Bekijk bijeenkomst',
+    // Reminder
+    reminderSubject: 'Herinnering: je stem voor {{label}}',
+    reminderBody: 'De stemming voor <strong>{{label}}</strong> is nog open en de kring wacht op jou. Je moet nog:',
+    reminderTask_books: 'je punten verdelen over de boeken',
+    reminderTask_dates: 'aangeven welke data je kunt',
+    reminderWhy: 'Je krijgt deze e-mail omdat je nog niet klaar bent met stemmen. De host kan de stemming op elk moment sluiten.',
+    reminderButton: 'Stem nu',
+    // Test
+    testSubject: 'Reading Circle kan e-mail versturen',
+    testBody: 'Dit is een testbericht. De mailserver werkt en de kring krijgt de e-mails.',
+    testButton: 'Open Reading Circle',
     // Common
     urlFallback: 'Als de knop niet werkt, kopieer en plak deze URL:',
     by: 'door',
@@ -117,7 +147,7 @@ function t(locale: string, key: string, vars?: Record<string, string>): string {
   let text = strings[key] || emailStrings.en![key] || key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
-      text = text.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
+      text = text.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), () => v);
     }
   }
   return text;
@@ -134,98 +164,87 @@ export function formatMeetDate(isoString: string, locale: string): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: APP_TIMEZONE,
+    timeZone: getGeneralSettings().timeZone,
     timeZoneName: 'short',
   }).format(date);
 }
 
-export async function sendInvitationEmail(email: string, token: string, inviterName: string, locale = 'en'): Promise<void> {
-  const joinUrl = getInvitationUrl(token);
-  const safeInviterName = escapeHtml(inviterName);
+// The app's own colours, written out: mail programs know no style sheets or variables
+const COLOR = { primary: '#79263F', text: '#21262B', muted: '#58616B', line: '#DEDFDF', page: '#FDFDFB', tint: '#F2E9EC' };
+const FONT = "'Lato', 'Segoe UI', Helvetica, Arial, sans-serif";
 
+/** A paragraph. The text is HTML: escape what people typed. */
+const paragraph = (html: string) =>
+  `<p style="color: ${COLOR.text}; font-size: 16px; line-height: 1.55; margin: 0 0 16px;">${html}</p>`;
+
+const list = (items: string[]) =>
+  `<ul style="padding-left: 20px; margin: 0 0 16px; color: ${COLOR.text}; font-size: 16px; line-height: 1.7;">${items.map(item => `<li>${item}</li>`).join('')}</ul>`;
+
+interface Email {
+  to: string;
+  subject: string;
+  locale: string;
+  body: string;
+  button: { url: string; label: string };
+  /** The small print above the written-out link */
+  footer: string;
+}
+
+/** Puts a message in the one layout all emails share, and sends it. */
+async function deliver({ to, subject, locale, body, button, footer }: Email): Promise<void> {
+  const url = escapeHtml(button.url);
   const html = `
-    <div style="font-family: 'Georgia', serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-      <h1 style="color: #6B2737; text-align: center; font-size: 28px;">${t(locale, 'appTitle')}</h1>
-      <div style="background: #FFF8F0; border-radius: 12px; padding: 30px; border: 1px solid #E8D5C4;">
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'inviteGreeting', { name: safeInviterName })}
-        </p>
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'inviteAction')}
-        </p>
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${joinUrl}" style="background: #6B2737; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-size: 16px; font-weight: bold;">
-            ${t(locale, 'inviteButton')}
-          </a>
+    <div style="background: ${COLOR.page}; padding: 32px 16px; font-family: ${FONT};">
+      <div style="max-width: 560px; margin: 0 auto;">
+        <p style="color: ${COLOR.primary}; font-size: 22px; font-weight: bold; margin: 0 0 16px;">${t(locale, 'appTitle')}</p>
+        <div style="background: #FFFFFF; border: 1px solid ${COLOR.line}; border-radius: 10px; padding: 28px;">
+          ${body}
+          <p style="margin: 24px 0;">
+            <a href="${url}" style="display: inline-block; background: ${COLOR.primary}; color: #FFFFFF; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-size: 16px; font-weight: bold;">${button.label}</a>
+          </p>
+          <p style="color: ${COLOR.muted}; font-size: 13px; line-height: 1.5; margin: 0;">
+            ${footer}<br><a href="${url}" style="color: ${COLOR.primary}; word-break: break-all;">${url}</a>
+          </p>
         </div>
-        <p style="color: #8B7355; font-size: 13px; text-align: center;">
-          ${t(locale, 'inviteExpiry')}<br>
-          <a href="${joinUrl}" style="color: #6B2737;">${joinUrl}</a>
-        </p>
       </div>
     </div>
   `;
 
-  const mailOptions = {
-    from: FROM,
-    to: email,
-    subject: sanitizeSubject(t(locale, 'inviteSubject', { name: inviterName })),
+  const server = getMailServer();
+  const result = await getTransporter().sendMail({
+    from: server?.from ?? 'noreply@readingcircle.local',
+    to,
+    subject: sanitizeSubject(subject),
     html,
-  };
+  });
 
-  const transport = getTransporter();
-  const result = await transport.sendMail(mailOptions);
-
-  // Log to console if using JSON transport (no SMTP configured) — only in development
-  if (!process.env.SMTP_HOST && process.env.NODE_ENV !== 'production') {
+  // Nothing was really sent; say so, but only in development because the link opens an account
+  if (!server && process.env.NODE_ENV !== 'production') {
     const parsed = JSON.parse(result.message);
-    console.log('Email would be sent:', { to: parsed.to, subject: parsed.subject });
-    console.log('Join URL:', joinUrl);
+    console.log('Email would be sent:', { to: parsed.to, subject: parsed.subject, link: button.url });
   }
 }
 
-export function getPasswordResetUrl(token: string): string {
-  return `${APP_URL}/reset-password/${token}`;
+export async function sendInvitationEmail(email: string, token: string, inviterName: string, locale = 'en'): Promise<void> {
+  await deliver({
+    to: email,
+    locale,
+    subject: t(locale, 'inviteSubject', { name: inviterName }),
+    body: paragraph(t(locale, 'inviteGreeting', { name: escapeHtml(inviterName) })) + paragraph(t(locale, 'inviteAction')),
+    button: { url: getInvitationUrl(token), label: t(locale, 'inviteButton') },
+    footer: t(locale, 'inviteExpiry'),
+  });
 }
 
 export async function sendPasswordResetEmail(email: string, token: string, locale = 'en'): Promise<void> {
-  const resetUrl = getPasswordResetUrl(token);
-
-  const html = `
-    <div style="font-family: 'Georgia', serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-      <h1 style="color: #6B2737; text-align: center; font-size: 28px;">${t(locale, 'appTitle')}</h1>
-      <div style="background: #FFF8F0; border-radius: 12px; padding: 30px; border: 1px solid #E8D5C4;">
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'resetBody')}
-        </p>
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${resetUrl}" style="background: #6B2737; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-size: 16px; font-weight: bold;">
-            ${t(locale, 'resetButton')}
-          </a>
-        </div>
-        <p style="color: #8B7355; font-size: 13px; text-align: center;">
-          ${t(locale, 'resetExpiry')}<br>
-          <a href="${resetUrl}" style="color: #6B2737;">${resetUrl}</a>
-        </p>
-      </div>
-    </div>
-  `;
-
-  const mailOptions = {
-    from: FROM,
+  await deliver({
     to: email,
+    locale,
     subject: t(locale, 'resetSubject'),
-    html,
-  };
-
-  const transport = getTransporter();
-  const result = await transport.sendMail(mailOptions);
-
-  if (!process.env.SMTP_HOST && process.env.NODE_ENV !== 'production') {
-    const parsed = JSON.parse(result.message);
-    console.log('Email would be sent:', { to: parsed.to, subject: parsed.subject });
-    console.log('Reset URL:', resetUrl);
-  }
+    body: paragraph(t(locale, 'resetBody')),
+    button: { url: getPasswordResetUrl(token), label: t(locale, 'resetButton') },
+    footer: t(locale, 'resetExpiry'),
+  });
 }
 
 export async function sendVotingOpenedEmail(
@@ -235,56 +254,37 @@ export async function sendVotingOpenedEmail(
   candidates: { title: string; author: string }[],
   locale = 'en',
 ): Promise<void> {
-  const meetUrl = `${APP_URL}/meets/${meetId}`;
-  const meetLabel = t(locale, 'votingMeetLabel', { host: hostUsername });
-  const safeMeetLabel = t(locale, 'votingMeetLabel', { host: escapeHtml(hostUsername) });
-  const byWord = t(locale, 'by');
-
-  const candidateList = candidates
-    .map(c => `<li style="color: #4A3728; font-size: 15px; line-height: 1.8;"><strong>${escapeHtml(c.title)}</strong> ${byWord} ${escapeHtml(c.author)}</li>`)
-    .join('');
-
-  const html = `
-    <div style="font-family: 'Georgia', serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-      <h1 style="color: #6B2737; text-align: center; font-size: 28px;">${t(locale, 'appTitle')}</h1>
-      <div style="background: #FFF8F0; border-radius: 12px; padding: 30px; border: 1px solid #E8D5C4;">
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'votingOpen', { label: safeMeetLabel })}
-        </p>
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'votingCandidates')}
-        </p>
-        <ul style="padding-left: 20px; margin: 16px 0;">
-          ${candidateList}
-        </ul>
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'votingCta')}
-        </p>
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${meetUrl}" style="background: #6B2737; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-size: 16px; font-weight: bold;">
-            ${t(locale, 'votingButton')}
-          </a>
-        </div>
-        <p style="color: #8B7355; font-size: 13px; text-align: center;">
-          ${t(locale, 'urlFallback')}<br>
-          <a href="${meetUrl}" style="color: #6B2737;">${meetUrl}</a>
-        </p>
-      </div>
-    </div>
-  `;
-
-  const transport = getTransporter();
-  const result = await transport.sendMail({
-    from: FROM,
+  const books = candidates.map(c => `<strong>${escapeHtml(c.title)}</strong> ${t(locale, 'by')} ${escapeHtml(c.author)}`);
+  await deliver({
     to: email,
-    subject: sanitizeSubject(t(locale, 'votingSubject', { label: meetLabel })),
-    html,
+    locale,
+    subject: t(locale, 'votingSubject', { label: t(locale, 'votingMeetLabel', { host: hostUsername }) }),
+    body: paragraph(t(locale, 'votingOpen', { label: t(locale, 'votingMeetLabel', { host: escapeHtml(hostUsername) }) }))
+      // A meet can also be about the date alone
+      + (books.length > 0 ? paragraph(t(locale, 'votingCandidates')) + list(books) : '')
+      + paragraph(t(locale, 'votingCta')),
+    button: { url: getMeetUrl(meetId), label: t(locale, 'votingButton') },
+    footer: t(locale, 'urlFallback'),
   });
+}
 
-  if (!process.env.SMTP_HOST && process.env.NODE_ENV !== 'production') {
-    const parsed = JSON.parse(result.message);
-    console.log('Email would be sent:', { to: parsed.to, subject: parsed.subject });
-  }
+export async function sendVotingReminderEmail(
+  email: string,
+  hostUsername: string,
+  meetId: string,
+  tasks: VotingTask[],
+  locale = 'en',
+): Promise<void> {
+  await deliver({
+    to: email,
+    locale,
+    subject: t(locale, 'reminderSubject', { label: t(locale, 'votingMeetLabel', { host: hostUsername }) }),
+    body: paragraph(t(locale, 'reminderBody', { label: t(locale, 'votingMeetLabel', { host: escapeHtml(hostUsername) }) }))
+      + list(tasks.map(task => t(locale, `reminderTask_${task}`)))
+      + paragraph(t(locale, 'reminderWhy')),
+    button: { url: getMeetUrl(meetId), label: t(locale, 'reminderButton') },
+    footer: t(locale, 'urlFallback'),
+  });
 }
 
 export async function sendBookSelectedEmail(
@@ -295,53 +295,31 @@ export async function sendBookSelectedEmail(
   meetId: string,
   locale = 'en',
 ): Promise<void> {
-  const meetUrl = `${APP_URL}/meets/${meetId}`;
-  const safeTitle = escapeHtml(bookTitle);
-  const safeAuthor = escapeHtml(bookAuthor);
-  const byWord = t(locale, 'by');
-
-  const dateInfo = meetDate
-    ? `<p style="color: #4A3728; font-size: 16px; line-height: 1.6;">${t(locale, 'bookSelectedDate', { date: escapeHtml(formatMeetDate(meetDate, locale)) })}</p>`
-    : '';
-
-  const html = `
-    <div style="font-family: 'Georgia', serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
-      <h1 style="color: #6B2737; text-align: center; font-size: 28px;">${t(locale, 'appTitle')}</h1>
-      <div style="background: #FFF8F0; border-radius: 12px; padding: 30px; border: 1px solid #E8D5C4;">
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'bookSelectedBody')}
-        </p>
-        <div style="text-align: center; margin: 20px 0; padding: 20px; background: white; border-radius: 8px; border: 1px solid #E8D5C4;">
-          <p style="color: #6B2737; font-size: 22px; font-weight: bold; margin: 0;">${safeTitle}</p>
-          <p style="color: #8B7355; font-size: 16px; margin: 8px 0 0;">${byWord} ${safeAuthor}</p>
-        </div>
-        ${dateInfo}
-        <p style="color: #4A3728; font-size: 16px; line-height: 1.6;">
-          ${t(locale, 'bookSelectedHappy')}
-        </p>
-        <div style="text-align: center; margin: 30px 0;">
-          <a href="${meetUrl}" style="background: #6B2737; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-size: 16px; font-weight: bold;">
-            ${t(locale, 'bookSelectedButton')}
-          </a>
-        </div>
-        <p style="color: #8B7355; font-size: 13px; text-align: center;">
-          ${t(locale, 'urlFallback')}<br>
-          <a href="${meetUrl}" style="color: #6B2737;">${meetUrl}</a>
-        </p>
-      </div>
-    </div>
-  `;
-
-  const transport = getTransporter();
-  const result = await transport.sendMail({
-    from: FROM,
+  const book = `
+    <div style="text-align: center; margin: 0 0 16px; padding: 20px; background: ${COLOR.tint}; border-radius: 6px;">
+      <p style="color: ${COLOR.primary}; font-size: 22px; font-weight: bold; margin: 0;">${escapeHtml(bookTitle)}</p>
+      <p style="color: ${COLOR.muted}; font-size: 16px; margin: 6px 0 0;">${t(locale, 'by')} ${escapeHtml(bookAuthor)}</p>
+    </div>`;
+  await deliver({
     to: email,
-    subject: sanitizeSubject(t(locale, 'bookSelectedSubject', { title: bookTitle })),
-    html,
+    locale,
+    subject: t(locale, 'bookSelectedSubject', { title: bookTitle }),
+    body: paragraph(t(locale, 'bookSelectedBody')) + book
+      + (meetDate ? paragraph(t(locale, 'bookSelectedDate', { date: escapeHtml(formatMeetDate(meetDate, locale)) })) : '')
+      + paragraph(t(locale, 'bookSelectedHappy')),
+    button: { url: getMeetUrl(meetId), label: t(locale, 'bookSelectedButton') },
+    footer: t(locale, 'urlFallback'),
   });
+}
 
-  if (!process.env.SMTP_HOST && process.env.NODE_ENV !== 'production') {
-    const parsed = JSON.parse(result.message);
-    console.log('Email would be sent:', { to: parsed.to, subject: parsed.subject });
-  }
+/** Shows the Technical Admin that the mail server works. */
+export async function sendTestEmail(to: string, locale = 'en'): Promise<void> {
+  await deliver({
+    to,
+    locale,
+    subject: t(locale, 'testSubject'),
+    body: paragraph(t(locale, 'testBody')),
+    button: { url: getGeneralSettings().appUrl, label: t(locale, 'testButton') },
+    footer: t(locale, 'urlFallback'),
+  });
 }

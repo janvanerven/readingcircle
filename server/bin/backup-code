@@ -1,0 +1,5 @@
+#!/bin/sh
+# docker exec <container> backup-code
+# "docker exec" runs as root; the database files must stay readable for the app's own user.
+[ "$(id -u)" = 0 ] && exec su-exec appuser "$0"
+exec node /app/server/dist/scripts/backup-code.js

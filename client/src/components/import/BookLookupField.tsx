@@ -4,7 +4,7 @@ import { Search, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { BookLookupResult } from '@readingcircle/shared';
 import { BookCover } from '@/components/BookCover';
-import { Button, IconButton, Input, Label } from '@/components/ui';
+import { Button, IconButton, Input, Label, Spinner } from '@/components/ui';
 
 const MAX_RESULTS = 5;
 
@@ -71,7 +71,7 @@ export function BookLookupField({ id, title, author, onTitleChange, onPick }: Bo
       </div>
 
       <div aria-live="polite">
-        {state.kind === 'loading' && <p className="text-sm text-muted animate-pulse mt-2">{t('bookLookup.searching')}</p>}
+        {state.kind === 'loading' && <p className="mt-2 flex items-center gap-2 text-sm text-muted"><Spinner /> {t('bookLookup.searching')}</p>}
         {state.kind === 'error' && (
           <p className="text-sm text-error mt-2">{t(state.rateLimited ? 'bookLookup.rateLimited' : 'bookLookup.unavailable')}</p>
         )}

@@ -13,6 +13,26 @@ import { isValidUsername, isValidEmail } from '../utils/validation';
 
 const ACCESS_TOKEN_EXPIRY = '15m';
 
+// Usernames are unique, so a removed member gives theirs up for whoever registers next. The suffix
+// can't be typed: parentheses don't pass isValidUsername.
+export function removedUsername(username: string): string {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? `${username} (removed)` : `${username} (removed ${n})`;
+    const taken = db.select({ id: schema.users.id }).from(schema.users)
+      .where(sql`lower(${schema.users.username}) = lower(${name})`).get();
+    if (!taken) return name;
+  }
+}
+
+// A host from an imported history keeps their plain name until someone registers with it
+export function releaseUsername(username: string): void {
+  const holder = db.select().from(schema.users)
+    .where(sql`lower(${schema.users.username}) = lower(${username})`).get();
+  if (holder?.disabledAt) {
+    db.update(schema.users).set({ username: removedUsername(holder.username) }).where(eq(schema.users.id, holder.id)).run();
+  }
+}
+
 // tokenVersion and familyId let authenticate() reject access tokens after a revocation or logout
 export function signAccessToken(user: AuthUser, tokenVersion: number, familyId: string): string {
   return jwt.sign(
@@ -147,6 +167,7 @@ export async function setupAccount(userId: string, username: string, password: s
   }
 
   // Check if username is taken by another user (case-insensitive)
+  releaseUsername(trimmedUsername);
   const existingUser = db.select().from(schema.users).where(sql`lower(${schema.users.username}) = ${trimmedUsername.toLowerCase()}`).get();
   if (existingUser && existingUser.id !== userId) {
     throw new AppError(400, 'Username already taken');
@@ -321,6 +342,7 @@ export async function registerWithInvitation(token: string, username: string, pa
     if (new Date(invitation.expiresAt) < new Date()) throw new AppError(400, 'Invitation has expired');
 
     // Case-insensitive uniqueness check
+    releaseUsername(trimmedUsername);
     const existingUser = db.select().from(schema.users).where(sql`lower(${schema.users.username}) = ${trimmedUsername.toLowerCase()}`).get();
     if (existingUser) throw new AppError(400, 'Username already taken');
 

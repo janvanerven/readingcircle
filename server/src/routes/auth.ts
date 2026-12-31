@@ -1,8 +1,8 @@
 import { Router, Request, Response, NextFunction, CookieOptions } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import {
-  createPasswordReset, login, refreshAccessToken, registerWithInvitation, setupAccount, signAccessToken, toSessionUser,
-  validateInvitation,
+  createPasswordReset, login, refreshAccessToken, registerWithInvitation, releaseUsername, setupAccount, signAccessToken,
+  toSessionUser, validateInvitation,
 } from '../services/auth';
 import { authenticate, requireSetupComplete } from '../middleware/auth';
 import { APP_USES_HTTPS } from '../config';
@@ -145,6 +145,7 @@ authRoutes.patch('/username', authenticate, requireSetupComplete, async (req: Re
     if (!valid) throw new AppError(400, 'Current password is incorrect');
 
     const changeName = sqlite.transaction(() => {
+      releaseUsername(newUsername);
       const existing = db.select().from(schema.users).where(sql`lower(${schema.users.username}) = ${newUsername.toLowerCase()}`).get();
       if (existing && existing.id !== req.user!.id) {
         throw new AppError(400, 'Username already taken');

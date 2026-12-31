@@ -147,7 +147,7 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
         id: m.id,
         label: m.selectedBookTitle
           ? `${m.selectedBookTitle} at ${m.hostUsername}`
-          : `Draft Meet by ${m.hostUsername}`,
+          : `Meet hosted by ${m.hostUsername}`,
         hostUsername: m.hostUsername,
         selectedBookTitle: m.selectedBookTitle,
         phase: m.phase,
@@ -176,7 +176,7 @@ bookRoutes.get('/:id', (req: Request, res: Response, next: NextFunction) => {
         id: m.meetId,
         label: m.selectedBookTitle
           ? `${m.selectedBookTitle} at ${m.hostUsername}`
-          : `Draft Meet by ${m.hostUsername}`,
+          : `Meet hosted by ${m.hostUsername}`,
         hostUsername: m.hostUsername,
         selectedBookTitle: m.selectedBookTitle,
         phase: m.meetPhase,

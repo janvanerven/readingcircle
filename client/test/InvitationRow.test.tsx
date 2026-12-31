@@ -16,7 +16,7 @@ describe('a sent invitation', () => {
     const user = userEvent.setup();
     const onResend = vi.fn();
     const onWithdraw = vi.fn();
-    render(<InvitationRow invitation={invitation} busy={false} onResend={onResend} onWithdraw={onWithdraw} />);
+    render(<InvitationRow invitation={invitation} onResend={onResend} onWithdraw={onWithdraw} />);
     expect(screen.getByText('Pending')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Send the invitation for new@example.com again' }));
@@ -26,19 +26,14 @@ describe('a sent invitation', () => {
   });
 
   it('can still be sent again once it has expired', () => {
-    render(<InvitationRow invitation={{ ...invitation, expiresAt: new Date(Date.now() - 1000).toISOString() }} busy={false} onResend={() => {}} onWithdraw={() => {}} />);
+    render(<InvitationRow invitation={{ ...invitation, expiresAt: new Date(Date.now() - 1000).toISOString() }} onResend={() => {}} onWithdraw={() => {}} />);
     expect(screen.getByText('Expired')).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
   it('is settled once accepted', () => {
-    render(<InvitationRow invitation={{ ...invitation, used: true }} busy={false} onResend={() => {}} onWithdraw={() => {}} />);
+    render(<InvitationRow invitation={{ ...invitation, used: true }} onResend={() => {}} onWithdraw={() => {}} />);
     expect(screen.getByText('Accepted')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('waits while another change is under way', () => {
-    render(<InvitationRow invitation={invitation} busy onResend={() => {}} onWithdraw={() => {}} />);
-    expect(screen.getAllByRole('button').every(button => (button as HTMLButtonElement).disabled)).toBe(true);
   });
 });
