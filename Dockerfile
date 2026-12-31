@@ -43,6 +43,10 @@ COPY --from=builder /app/server/dist server/dist
 COPY --from=builder /app/server/seed server/seed
 COPY --from=builder /app/client/dist client/dist
 
+# "docker exec <container> backup-code" prints a code for the Technical Admin page
+COPY server/bin/backup-code /usr/local/bin/backup-code
+RUN chmod 755 /usr/local/bin/backup-code
+
 # Create non-root user and data directory
 RUN apk add --no-cache su-exec && \
     addgroup -S appgroup && adduser -S appuser -G appgroup && \

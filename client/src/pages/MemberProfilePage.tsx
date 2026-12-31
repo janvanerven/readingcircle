@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { ArrowLeft, Shield, Calendar, BookOpen, User } from 'lucide-react';
+import { ArrowLeft, Shield, Calendar, BookOpen } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import type { MemberProfileResponse } from '@readingcircle/shared';
 import { useTranslation } from 'react-i18next';
-import { Alert, Card, Loading, Mark, PageTitle, SectionTitle, TextLink } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
+import { Alert, Card, Loading, PageTitle, SectionTitle, TextLink } from '@/components/ui';
 
 export function MemberProfilePage() {
   const { t } = useTranslation();
@@ -31,14 +32,14 @@ export function MemberProfilePage() {
   if (!profile) return <div className="text-muted">{t('memberProfile.memberNotFound')}</div>;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <TextLink to="/members" className="inline-flex items-center gap-1 text-sm">
         <ArrowLeft /> {t('memberProfile.backToMembers')}
       </TextLink>
 
       <Card>
         <div className="flex items-start gap-4">
-          <Mark><User /></Mark>
+          <Avatar userId={profile.id} username={profile.username} size="lg" />
           <div className="flex-1">
             <div className="flex items-center gap-2">
               <PageTitle>{profile.username}</PageTitle>

@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { Vote, Minus, Plus, Eye, RotateCcw } from 'lucide-react';
 import type { MeetDetailResponse } from '@readingcircle/shared';
 import { VOTING_POINTS_TOTAL } from '@readingcircle/shared';
-import { Alert, Badge, Button, Card, ConfirmDialog, IconButton, Inset, SectionTitle } from '@/components/ui';
+import { Alert, Button, Card, ConfirmDialog, IconButton, MailNote, SectionTitle } from '@/components/ui';
 
 export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   meet: MeetDetailResponse; onUpdate: () => void; isHostOrAdmin: boolean;
@@ -31,6 +31,7 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   const totalUsed = Object.values(points).reduce((s, v) => s + v, 0);
   const remaining = VOTING_POINTS_TOTAL - totalUsed;
   const hasVoted = meet.myVotes && meet.myVotes.length > 0;
+  const changed = (JSON.parse(savedPoints) as [string, number][]).some(([id, value]) => (points[id] ?? 0) !== value);
 
   const submitVotes = async () => {
     setError('');
@@ -72,7 +73,7 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   if (meet.votingPointsRevealed) {
     if (!isHostOrAdmin) return null;
     return (
-      <Card>
+      <Card id="votes" className="scroll-mt-20">
         <SectionTitle className="mb-4 flex items-center gap-2">
           <Vote className="text-primary" />
           {t('meetDetail.votingClosed')}
@@ -95,6 +96,7 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
         >
           <p>{t('meetDetail.resetMeans')}</p>
           <p>{t('meetDetail.resetKeeps')}</p>
+          <MailNote sends={false}>{meet.reminderDays ? t('mail.resetReminder', { count: meet.reminderDays }) : t('mail.none')}</MailNote>
         </ConfirmDialog>
       </Card>
     );
@@ -105,7 +107,7 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
   const notVoted = meet.voteStatus.filter(v => !v.hasVoted).map(v => v.username);
 
   return (
-    <Card>
+    <Card id="votes" className="scroll-mt-20">
       <SectionTitle className="mb-4 flex items-center gap-2">
         <Vote className="text-primary" />
         {t('meetDetail.voteOnCandidates')}
@@ -113,25 +115,15 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
 
       {error && !confirming && <Alert className="mb-4">{error}</Alert>}
 
-      {/* Vote status */}
-      <Inset className="mb-4 p-3">
-        <p className="text-sm font-bold text-ink mb-2">{t('meetDetail.votingStatus')}</p>
-        <div className="flex flex-wrap gap-2">
-          {meet.voteStatus.map(v => (
-            <Badge key={v.userId} tone={v.hasVoted ? 'primary' : 'neutral'} className={v.hasVoted ? 'bg-surface' : 'bg-surface font-normal'}>
-              {v.username}: {v.hasVoted ? t('meetDetail.decided') : t('meetDetail.undecided')}
-            </Badge>
-          ))}
-        </div>
-      </Inset>
-
       {/* Point distribution */}
       <div className="space-y-3 mb-4">
         <p className="text-sm text-muted">
           {t('meetDetail.distributePoints', { total: VOTING_POINTS_TOTAL })}{' '}
           {t('meetDetail.remaining', { count: remaining })}
-          {hasVoted && <span className="ml-2 text-primary">{t('meetDetail.votesAreSaved')}</span>}
         </p>
+        <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
+          <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.min(100, totalUsed / VOTING_POINTS_TOTAL * 100)}%` }} />
+        </div>
         {meet.candidates.map(c => (
           <div key={c.id} className="flex items-center gap-3">
             <span className="text-sm text-ink flex-1 min-w-0 truncate">{c.bookTitle}</span>
@@ -154,8 +146,13 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
         ))}
       </div>
 
+      {hasVoted && !changed && (
+        <Alert tone="success" className="mb-4">{t('meetDetail.votesSavedNote')}</Alert>
+      )}
+      {remaining !== 0 && <p className="mb-3 text-sm text-muted">{t('meetDetail.pointsLeft', { count: remaining })}</p>}
+
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={submitVotes} disabled={submitting || remaining !== 0}>
+        <Button variant="primary" onClick={submitVotes} busy={submitting} disabled={remaining !== 0 || (hasVoted && !changed)}>
           {submitting ? t('meetDetail.submitting') : hasVoted ? t('meetDetail.updateVotes') : t('meetDetail.submitVotes')}
         </Button>
         {isHostOrAdmin && (
@@ -183,6 +180,7 @@ export function VotingSection({ meet, onUpdate, isHostOrAdmin }: {
         </p>
         <p>{t('meetDetail.revealMeans')}</p>
         <p>{t('meetDetail.revealReopen')}</p>
+        <MailNote sends={false}>{t('mail.none')}</MailNote>
       </ConfirmDialog>
     </Card>
   );

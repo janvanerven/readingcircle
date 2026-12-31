@@ -74,7 +74,7 @@ describe('removing members', () => {
     await remove(member.id);
     const res = await call(app, 'post', '/api/meets/import', admin.token)
       .send({ meets: [{ sequence: 1, host: 'Veteran', book: 'Persuasion' }] });
-    expect(res.body).toEqual({ imported: 1, errors: [] });
+    expect(res.body).toMatchObject({ imported: 1, hostsAdded: 0, errors: [] });
   });
 
   it('refuses while the member hosts an active meet, but not after it is cancelled', async () => {

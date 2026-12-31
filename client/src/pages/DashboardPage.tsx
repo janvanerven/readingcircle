@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { BookOpen, Calendar, Users, ArrowRight, Trophy } from 'lucide-react';
+import { BookOpen, Calendar, Users, ArrowRight, Trophy, Vote } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
 import { meetLabel } from '@/lib/utils';
 import { sceneOf } from '@/lib/season';
 import { phaseBorderColors, phaseTextColors, phaseIcons } from '@/lib/phase-styles';
 import type { MeetResponse, BookResponse, AggregatedRankingResponse, LatestTop5Response, MeetPhase } from '@readingcircle/shared';
-import { Alert, Card, EmptyState, HostScene, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
+import { Alert, Card, EmptyState, HostScene, LinkRow, Loading, Mark, PageTitle, RankBadge, RowList, SectionTitle, TextLink, buttonVariants } from '@/components/ui';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -48,6 +50,7 @@ export function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const waiting = meets.filter(m => m.todo?.length);
   const activeMeets = meets.filter(m => m.phase !== 'completed' && m.phase !== 'cancelled');
 
 
@@ -66,6 +69,22 @@ export function DashboardPage() {
         </PageTitle>
         <p className="text-muted mt-1">{t('dashboard.subtitle')}</p>
       </HostScene>
+
+      {/* What the circle is waiting for */}
+      {waiting.map(meet => (
+        <Card key={meet.id} className="flex flex-wrap items-center justify-between gap-4 border-primary">
+          <div className="flex min-w-0 items-center gap-4">
+            <Mark><Vote /></Mark>
+            <div className="min-w-0">
+              <SectionTitle>{t('dashboard.waitingForYou')}</SectionTitle>
+              <p className="mt-0.5 text-sm text-ink">
+                {t('dashboard.stillToDo', { meet: meetLabel(meet), tasks: meet.todo!.map(task => t(`reminders.task.${task}`)).join(', ') })}
+              </p>
+            </div>
+          </div>
+          <Link to={`/meets/${meet.id}`} className={buttonVariants({ variant: 'primary' })}>{t('dashboard.goVote')} <ArrowRight /></Link>
+        </Card>
+      ))}
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -181,7 +200,7 @@ export function DashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {latestTop5.userTop5s.map(ut => (
               <Card key={ut.userId}>
-                <SectionTitle as="h3" className="mb-3">{t('dashboard.usersTop5', { name: ut.username })}</SectionTitle>
+                <SectionTitle as="h3" className="mb-3 flex items-center gap-2"><Avatar userId={ut.userId} username={ut.username} size="sm" /> {t('dashboard.usersTop5', { name: ut.username })}</SectionTitle>
                 <ol className="space-y-1.5">
                   {ut.entries.map(e => (
                     <li key={e.bookId} className="flex items-center gap-2 text-sm">

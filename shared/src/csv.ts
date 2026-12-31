@@ -1,5 +1,5 @@
 /**
- * Minimal RFC 4180 CSV parser. The delimiter (`,` or `;`) is detected from the header line.
+ * Minimal RFC 4180 CSV parser. The delimiter (`,`, `;` or a tab, as in cells pasted from a spreadsheet) is detected from the header line.
  * Returns one record per non-blank data row, keyed by lower-cased header name.
  */
 export function parseCsv(text: string): Record<string, string>[] {
@@ -51,7 +51,8 @@ export function parseCsv(text: string): Record<string, string>[] {
   return data.map(values => Object.fromEntries(names.map((name, i) => [name, values[i] ?? ''])));
 }
 
-function detectDelimiter(input: string): ',' | ';' {
+function detectDelimiter(input: string): ',' | ';' | '\t' {
+  let tabs = 0;
   let commas = 0;
   let semicolons = 0;
   let inQuotes = false;
@@ -59,8 +60,10 @@ function detectDelimiter(input: string): ',' | ';' {
     if (char === '"') inQuotes = !inQuotes;
     else if (inQuotes) continue;
     else if (char === '\n' || char === '\r') break;
+    else if (char === '\t') tabs++;
     else if (char === ',') commas++;
     else if (char === ';') semicolons++;
   }
+  if (tabs > commas && tabs > semicolons) return '\t';
   return semicolons > commas ? ';' : ',';
 }

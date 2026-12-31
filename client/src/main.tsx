@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from '@/lib/auth';
+import { AvatarsProvider } from '@/lib/avatars';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
 import './i18n';
@@ -15,7 +16,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <AvatarsProvider>
+            <App />
+          </AvatarsProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

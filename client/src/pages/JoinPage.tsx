@@ -63,7 +63,7 @@ export function JoinPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <Loading>{t('auth.join.validating')}</Loading>
+        <Loading scene="unlock">{t('auth.join.validating')}</Loading>
       </div>
     );
   }
@@ -151,7 +151,7 @@ export function JoinPage() {
 
           <Button variant="primary"
             type="submit"
-            disabled={submitting}
+            busy={submitting}
             className="w-full"
           >
             {submitting ? t('auth.join.creatingAccount') : t('auth.join.joinTheCircle')}

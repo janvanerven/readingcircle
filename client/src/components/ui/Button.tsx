@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { Spinner } from './Spinner';
 
 /**
  * The design's button recipe. Exported as a class builder too, for the few things that must look
@@ -34,10 +35,19 @@ export type ButtonVariant = NonNullable<VariantProps<typeof buttonVariants>['var
 
 interface ButtonProps extends ComponentProps<'button'> {
   variant?: ButtonVariant;
+  /** The action is running: shows a turning ring and ignores further presses, but keeps the focus */
+  busy?: boolean;
 }
 
-export function Button({ variant, className, type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={cn(buttonVariants({ variant }), className)} {...props} />;
+export function Button({ variant, className, type = 'button', busy, onClick, children, ...props }: ButtonProps) {
+  return (
+    <button type={type} aria-busy={busy || undefined} aria-disabled={busy || undefined}
+      onClick={busy ? e => e.preventDefault() : onClick}
+      className={cn(buttonVariants({ variant }), busy && 'cursor-default [&>svg]:hidden', className)} {...props}>
+      {busy && <Spinner />}
+      {children}
+    </button>
+  );
 }
 
 interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {

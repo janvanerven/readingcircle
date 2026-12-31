@@ -5,7 +5,8 @@ import { useAuth } from '@/lib/auth';
 import { Users, Shield, Calendar, BookOpen } from 'lucide-react';
 import type { MemberSummaryResponse } from '@readingcircle/shared';
 import { useTranslation } from 'react-i18next';
-import { Alert, Card, Loading, Mark, PageTitle } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
+import { Alert, Card, Loading, PageTitle } from '@/components/ui';
 
 export function MembersPage() {
   const { t } = useTranslation();
@@ -34,14 +35,14 @@ export function MembersPage() {
       </PageTitle>
 
       <Card className="p-0 divide-y divide-line overflow-hidden">
-        {members.map((m, i) => (
+        {members.map(m => (
           <Link
             key={m.id}
             to={`/members/${m.id}`}
             className="flex items-center justify-between p-4 sm:px-5 hover:bg-tint transition-colors -outline-offset-2"
           >
             <div className="flex items-center gap-4">
-              <Mark><span className="font-heading font-bold text-sm">{i + 1}</span></Mark>
+              <Avatar userId={m.id} username={m.username} />
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-bold text-ink">{m.username}</span>

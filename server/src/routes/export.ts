@@ -2,6 +2,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authenticate, requireAdmin, requireSetupComplete } from '../middleware/auth';
 import { db, schema, sqlite } from '../db';
 import { eq, ne, sql } from 'drizzle-orm';
+import { BACKUP_CODE_KEY } from '../services/backupCode';
+import { EMAIL_SETTINGS_KEY } from '../services/settings';
 import Database from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
@@ -159,7 +161,8 @@ exportRoutes.get('/', (_req: Request, res: Response, next: NextFunction) => {
 });
 
 // A copy of the whole database, to restore the app from: put it back as the database file.
-// Logins and unused links are left out, so a copy that leaks opens no account by itself.
+// Logins, unused links, a waiting backup code and the password of the mail server are left out, so a
+// copy that leaks opens no account by itself.
 exportRoutes.get('/backup', async (_req: Request, res: Response, next: NextFunction) => {
   let dir: string | undefined;
   try {
@@ -170,6 +173,8 @@ exportRoutes.get('/backup', async (_req: Request, res: Response, next: NextFunct
     const copy = new Database(file);
     try {
       copy.exec('DELETE FROM refresh_sessions; DELETE FROM password_reset_tokens; DELETE FROM invitations WHERE used_at IS NULL;');
+      copy.prepare('DELETE FROM app_meta WHERE key = ?').run(BACKUP_CODE_KEY);
+      copy.prepare("UPDATE app_meta SET value = json_set(value, '$.pass', '') WHERE key = ?").run(EMAIL_SETTINGS_KEY);
       // One plain file: without this the copy would need its -wal file next to it
       copy.pragma('journal_mode = DELETE');
       copy.exec('VACUUM');

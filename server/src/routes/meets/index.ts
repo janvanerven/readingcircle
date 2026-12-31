@@ -4,6 +4,7 @@ import { candidateRoutes } from './candidates';
 import { coreRoutes } from './core';
 import { dateRoutes } from './dates';
 import { importRoutes } from './import';
+import { reminderRoutes } from './reminders';
 import { top5Routes } from './top5';
 import { voteRoutes } from './votes';
 
@@ -20,3 +21,4 @@ meetRoutes.use(coreRoutes);
 meetRoutes.use(candidateRoutes);
 meetRoutes.use(voteRoutes);
 meetRoutes.use(dateRoutes);
+meetRoutes.use(reminderRoutes);

@@ -212,7 +212,7 @@ export function BooksPage() {
           <div className="flex gap-3">
             <Button variant="primary"
               type="submit"
-              disabled={saving}
+              busy={saving}
             >
               {saving ? t('books.adding') : t('books.addBook')}
             </Button>

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Download, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, downloadBlob } from '@/lib/utils';
-import { Alert, Button, Card, IconButton, SectionTitle, buttonVariants, focusWithinRing, tableClass } from '@/components/ui';
+import { Alert, Button, Card, IconButton, MailNote, SectionTitle, buttonVariants, focusWithinRing, tableClass, useConfirm } from '@/components/ui';
 
 interface ImportResult {
   imported: number;
@@ -47,7 +47,7 @@ export function CsvImportSection<Row extends Record<string, string>>(props: Prop
   const { columns } = props;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<Row[]>([]);
-  const [importing, setImporting] = useState(false);
+  const [ask, dialog] = useConfirm();
   const [result, setResult] = useState<ImportResult | null>(null);
   const [fileError, setFileError] = useState('');
 
@@ -82,22 +82,25 @@ export function CsvImportSection<Row extends Record<string, string>>(props: Prop
     reader.readAsText(file);
   };
 
-  const handleImport = async () => {
+  const handleImport = () => {
     if (preview.length === 0) return;
-    setImporting(true);
+    ask({
+      title: t('admin.importConfirmTitle', { count: preview.length }),
+      body: <><p>{t('admin.importConfirmMeans')}</p><MailNote sends={false}>{t('mail.none')}</MailNote></>,
+      confirmLabel: props.importLabel(preview.length),
+      keepLabel: t('progress.notYet'),
+      action: runImport,
+    });
+  };
+
+  const runImport = async () => {
     setResult(null);
-    try {
-      const data = await api<ImportResult>(props.endpoint, {
-        method: 'POST',
-        body: JSON.stringify({ [props.bodyKey]: preview }),
-      });
-      setResult(data);
-      resetFile();
-    } catch (err: unknown) {
-      setFileError(err instanceof Error ? err.message : 'Import failed');
-    } finally {
-      setImporting(false);
-    }
+    const data = await api<ImportResult>(props.endpoint, {
+      method: 'POST',
+      body: JSON.stringify({ [props.bodyKey]: preview }),
+    });
+    setResult(data);
+    resetFile();
   };
 
   const clearPreview = () => {
@@ -188,12 +191,12 @@ export function CsvImportSection<Row extends Record<string, string>>(props: Prop
           </div>
           <Button variant="primary"
             onClick={handleImport}
-            disabled={importing}
           >
-            {importing ? t('admin.importing') : props.importLabel(preview.length)}
+            {props.importLabel(preview.length)}
           </Button>
         </div>
       )}
+      {dialog}
     </Card>
   );
 }

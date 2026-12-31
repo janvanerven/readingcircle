@@ -73,6 +73,31 @@ export interface MeetResponse {
   label: string;
   createdAt: string;
   updatedAt: string;
+  /** What the reader still has to do in this meet. Only in the list of meets. */
+  todo?: VotingTask[];
+}
+
+/** The two things a member does while a meet is being voted on. */
+export type VotingTask = 'books' | 'dates';
+
+export interface PendingVoterResponse {
+  userId: string;
+  username: string;
+  tasks: VotingTask[];
+}
+
+export interface VotingRemindersResponse {
+  /** Members who have not finished voting, and what is left for each of them. */
+  pending: PendingVoterResponse[];
+  /** When the automatic reminder goes out. Null when it is off, already sent, or cannot be sent. */
+  automaticAt: string | null;
+  /** The last reminder of this vote, automatic or by the host. */
+  lastSentAt: string | null;
+}
+
+export interface SendReminderResponse {
+  sent: number;
+  failed: number;
 }
 
 export interface MyVoteResponse {
@@ -86,6 +111,15 @@ export interface MeetDetailResponse extends MeetResponse {
   top5Entries: Top5EntryResponse[];
   voteStatus: VoteStatusResponse[];
   myVotes: MyVoteResponse[];
+  /** Whether the app can send email at all, and how many members an announcement reaches. */
+  emailEnabled: boolean;
+  emailRecipients: number;
+  /** The members already got the email that says voting is open; it goes out once per meet. */
+  votingAnnounced: boolean;
+  /** How many days into a vote the automatic reminder goes out; null when none will. */
+  reminderDays: number | null;
+  /** Only while voting. */
+  reminders: VotingRemindersResponse | null;
 }
 
 export interface CandidateResponse {
@@ -177,6 +211,83 @@ export interface ReadBookResponse {
   id: string;
   title: string;
   author: string;
+}
+
+/** Profile pictures by member id. Each value goes into avatarUrl(). */
+export type AvatarsResponse = Record<string, string>;
+
+export const avatarUrl = (avatarId: string) => `/api/avatars/${avatarId}`;
+
+export const AVATAR_MAX_BYTES = 300 * 1024;
+
+// === Technical Admin ===
+
+export type SettingSource = 'app' | 'environment' | 'none';
+
+export interface TechnicalEmailSettings {
+  source: SettingSource;
+  /** Whether the environment names a mail server to fall back to. */
+  environmentAvailable: boolean;
+  host: string;
+  port: number;
+  /** TLS from the first byte (port 465). Otherwise the connection starts plain and upgrades. */
+  secure: boolean;
+  user: string;
+  /** The password itself is never sent back. */
+  hasPassword: boolean;
+  from: string;
+}
+
+export interface TechnicalGeneralSettings {
+  /** The address used in links in emails. */
+  appUrl: string;
+  timeZone: string;
+  remindersEnabled: boolean;
+  reminderDays: number;
+}
+
+export interface TechnicalStatusResponse {
+  sessionExpiresAt: string;
+  /** The code sign-in before this one. */
+  previousSignIn: { at: string; ip: string } | null;
+  email: TechnicalEmailSettings;
+  general: TechnicalGeneralSettings;
+}
+
+export interface UpdateEmailSettingsRequest {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  /** Left out to keep the saved one. */
+  password?: string;
+  from: string;
+}
+
+export const REMINDER_DAYS = { min: 1, max: 14, default: 3 };
+
+// === Importing past meets ===
+
+export interface ImportMeetRow {
+  sequence?: number | string;
+  /** The host: a member's id, or a name. */
+  hostId?: string;
+  host?: string;
+  /** Keep an unknown host as a former member instead of refusing the row. */
+  formerHost?: boolean;
+  /** The book: its id, or a title. With an author, an unknown book is added to the reading list. */
+  bookId?: string;
+  book?: string;
+  author?: string;
+  date?: string;
+  location?: string;
+}
+
+export interface ImportMeetsResponse {
+  imported: number;
+  booksAdded: number;
+  hostsAdded: number;
+  errors: { row: number; error: string }[];
 }
 
 export interface InvitationResponse {

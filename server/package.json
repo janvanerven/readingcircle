@@ -7,6 +7,7 @@
     "dev": "NODE_ENV=development tsx watch src/index.ts",
     "build": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
     "start": "node dist/index.js",
+    "backup-code": "NODE_ENV=development tsx src/scripts/backup-code.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
   },

@@ -87,7 +87,8 @@ export function ImportStartForm({ starting, onStart }: ImportStartFormProps) {
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary"
           onClick={() => onStart(rows)}
-          disabled={starting || rows.length === 0 || tooMany}
+          busy={starting}
+          disabled={rows.length === 0 || tooMany}
         >
           <Search />
           {starting ? t('importJob.starting') : t('importJob.startLookup')}

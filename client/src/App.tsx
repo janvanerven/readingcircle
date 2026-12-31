@@ -20,6 +20,7 @@ import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { Loading } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { HelpPage } from '@/pages/HelpPage';
+import { TechnicalPage } from '@/pages/TechnicalPage';
 
 /** Where to go once logged in: the page that sent the visitor to /login (e.g. a link in an email), or home. */
 function AfterLogin() {
@@ -61,6 +62,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={!user ? <LoginPage /> : user.isTemporary ? <Navigate to="/setup" replace /> : <AfterLogin />} />
+      {/* Opened with a backup code, whoever is logged in */}
+      <Route path="/technical" element={<TechnicalPage />} />
       <Route path="/setup" element={user?.isTemporary ? <SetupPage /> : <Navigate to="/" replace />} />
       <Route path="/join/:token" element={<JoinPage />} />
       <Route path="/forgot-password" element={!user ? <ForgotPasswordPage /> : <Navigate to="/" replace />} />

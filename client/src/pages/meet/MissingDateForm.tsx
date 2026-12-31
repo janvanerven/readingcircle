@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarPlus } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button, Input, Inset, Label } from '@/components/ui';
+import { formatDateTime } from '@/lib/utils';
+import { Button, Input, Inset, Label, MailNote, useConfirm } from '@/components/ui';
 
 interface Props {
   meetId: string;
@@ -17,21 +18,21 @@ export function MissingDateForm({ meetId, onSaved }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [ask, dialog] = useConfirm();
 
-  const save = async (e: React.FormEvent) => {
+  const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!value) return;
-    setSaving(true);
-    setError('');
-    try {
-      await api(`/meets/${meetId}`, { method: 'PUT', body: JSON.stringify({ selectedDate: new Date(value).toISOString() }) });
-      onSaved();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : t('common.actionFailed'));
-      setSaving(false);
-    }
+    ask({
+      title: t('meetDetail.missingDateTitle', { date: formatDateTime(new Date(value).toISOString()) }),
+      body: <><p>{t('meetDetail.missingDateMeans')}</p><MailNote sends={false}>{t('mail.none')}</MailNote></>,
+      confirmLabel: t('meetDetail.saveDate'),
+      keepLabel: t('progress.notYet'),
+      action: async () => {
+        await api(`/meets/${meetId}`, { method: 'PUT', body: JSON.stringify({ selectedDate: new Date(value).toISOString() }) });
+        onSaved();
+      },
+    });
   };
 
   if (!open) {
@@ -49,14 +50,14 @@ export function MissingDateForm({ meetId, onSaved }: Props) {
       <div className="flex flex-wrap gap-2">
         <Input id="meet-missing-date" type="datetime-local" required value={value} onChange={e => setValue(e.target.value)}
           className="flex-1 min-w-0 w-auto" />
-        <Button variant="primary" type="submit" disabled={saving || !value}>
-          {t('common.save')}
+        <Button variant="primary" type="submit" disabled={!value}>
+          {t('meetDetail.saveDate')}
         </Button>
-        <Button variant="quiet" onClick={() => { setOpen(false); setError(''); }} disabled={saving}>
+        <Button variant="quiet" onClick={() => setOpen(false)}>
           {t('common.cancel')}
         </Button>
       </div>
-      {error && <p role="alert" className="text-sm text-error">{error}</p>}
+      {dialog}
     </Inset>
   );
 }

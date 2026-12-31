@@ -70,7 +70,7 @@ export function LoginPage() {
 
         <Button variant="primary"
           type="submit"
-          disabled={loading}
+          busy={loading}
           className="w-full"
         >
           {loading ? t('auth.signingIn') : t('auth.signIn')}
@@ -82,6 +82,9 @@ export function LoginPage() {
           </TextLink>
         </div>
       </Card>
+      <p className="mt-4 text-center">
+        <TextLink to="/technical" className="text-xs font-normal text-muted">{t('technical.title')}</TextLink>
+      </p>
     </SignInScene>
   );
 }

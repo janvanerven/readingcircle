@@ -4,7 +4,8 @@ import type { BookCommentResponse } from '@readingcircle/shared';
 import { Pencil, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
-import { Button, IconButton, Textarea } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
+import { Button, IconButton, Textarea, useConfirm } from '@/components/ui';
 
 interface Props {
   comment: BookCommentResponse;
@@ -21,6 +22,7 @@ export function BookComment({ comment, canEdit, canDelete, onChanged }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ask, dialog] = useConfirm();
   const url = `/books/${comment.bookId}/comments/${comment.id}`;
 
   const run = async (request: () => Promise<unknown>) => {
@@ -43,14 +45,22 @@ export function BookComment({ comment, canEdit, canDelete, onChanged }: Props) {
     run(() => api(url, { method: 'PUT', body: JSON.stringify({ content: draft }) }));
   };
 
-  const remove = () => {
-    if (!confirm(t('bookDetail.confirmDeleteComment'))) return;
-    run(() => api(url, { method: 'DELETE' }));
-  };
+  const remove = () => ask({
+    title: t('bookDetail.confirmDeleteComment'),
+    body: <p>{t('common.noUndo')}</p>,
+    confirmLabel: t('bookDetail.deleteComment'),
+    keepLabel: t('bookDetail.keepComment'),
+    danger: true,
+    action: async () => {
+      await api(url, { method: 'DELETE' });
+      onChanged();
+    },
+  });
 
   return (
     <div className="border-b border-line pb-4 last:border-0">
       <div className="flex items-center gap-2 mb-1 min-h-control">
+        <Avatar userId={comment.userId} username={comment.username} size="sm" />
         <span className="text-sm font-bold text-ink">{comment.username}</span>
         <span className="text-xs text-muted">
           {formatDate(comment.createdAt)}
@@ -79,7 +89,7 @@ export function BookComment({ comment, canEdit, canDelete, onChanged }: Props) {
           <Textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} maxLength={2000} autoFocus
             aria-label={t('bookDetail.editComment')} className="resize-y" />
           <div className="flex gap-2">
-            <Button variant="primary" type="submit" disabled={busy || !draft.trim()}>
+            <Button variant="primary" type="submit" busy={busy} disabled={!draft.trim()}>
               {t('common.save')}
             </Button>
             <Button variant="quiet" onClick={() => { setDraft(null); setError(''); }} disabled={busy}>
@@ -88,6 +98,7 @@ export function BookComment({ comment, canEdit, canDelete, onChanged }: Props) {
           </div>
         </form>
       )}
+      {dialog}
       {error && <p role="alert" className="text-sm text-error mt-2">{error}</p>}
     </div>
   );

@@ -120,9 +120,13 @@ voteRoutes.post('/:id/votes/reset', (req: Request, res: Response, next: NextFunc
       db.delete(schema.meetCandidateVotes)
         .where(eq(schema.meetCandidateVotes.meetId, meetId))
         .run();
-      // A book picked on the old scores no longer stands
+      // A book picked on the old scores no longer stands, and the reminders start over with the vote
+      const now = new Date().toISOString();
       db.update(schema.meets)
-        .set({ votingPointsRevealed: false, selectedBookId: null, updatedAt: new Date().toISOString() })
+        .set({
+          votingPointsRevealed: false, selectedBookId: null, updatedAt: now,
+          votingStartedAt: now, autoReminderAt: null, manualReminderAt: null,
+        })
         .where(eq(schema.meets.id, meetId))
         .run();
     })();

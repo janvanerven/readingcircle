@@ -2,11 +2,18 @@
 
 A self-hosted book club web application for managing book selections, meetings, voting, and reading history.
 
+It is made for a group of friends, so it stands on its own: one container with an SQLite file. It has its own accounts and needs no identity provider, database server or other container.
+
 ## Features
 
 - **Reading List** — Add, browse, search, and filter books with read/unread status
 - **Meets** — Organize book club meetings with phase-based workflow (Draft → Voting → Reading → Completed)
 - **Blind Voting** — Distribute points across candidate books, with reveal, tie-break and the option to start the vote over
+- **Clear Next Steps** — A meet shows what to do now, what happens next and when an email goes out. Steps that send an email or can't be undone ask first
+- **Reminders** — Whoever hasn't voted after 3 days gets one email, and the host can send a reminder at any time
+- **Profile Pictures** — Members can upload a picture of themselves
+- **Import of Past Meets** — Paste an old list from a spreadsheet, settle unknown names, and it becomes the history of the circle
+- **Technical Admin** — The mail server and other technical settings are set in the app, with a one-time backup code from the server
 - **Availability Polling** — Members vote on proposed dates
 - **Top 5 Rankings** — After each meet, members rank their favourite books read so far. The group ranking counts every member once, with the list they handed in last
 - **Invite-Only Access** — Admin invites members via email with magic link registration, and can send an open invitation again or withdraw it
@@ -41,14 +48,16 @@ A self-hosted book club web application for managing book selections, meetings, 
 | `TRUST_PROXY` | No | `loopback` | Express trust-proxy setting. Set to `1` when running behind a single reverse proxy such as Traefik or nginx in Docker, so rate limiting sees real client IPs. |
 | `APP_URL` | No | `http://localhost:3000` | Public URL of the application (used in emails). Its scheme matters: with `https://` the login cookie is HTTPS-only and HSTS is on; with `http://` these are off so the app works on a plain-HTTP LAN. Always set it to your `https://` address when serving over HTTPS. |
 | `APP_TIMEZONE` | No | server time zone (UTC in the Docker image) | Time zone for dates in emails, for example `Europe/Amsterdam`. In the browser every member sees dates in their own time zone. |
-| `SMTP_HOST` | No | — | SMTP server hostname for sending invitation emails. |
+| `SMTP_HOST` | No | — | SMTP server hostname for sending emails. The mail server can also be set in the app, see [Technical settings](#technical-settings). |
 | `SMTP_PORT` | No | `587` | SMTP server port. |
 | `SMTP_SECURE` | No | `false` | Set to `true` for port 465 (SSL), `false` for STARTTLS. |
 | `SMTP_USER` | No | — | SMTP authentication username. |
 | `SMTP_PASS` | No | — | SMTP authentication password. |
 | `SMTP_FROM` | No | — | Sender email address for outgoing emails. |
 
-> **Note:** If SMTP is not configured, or the mail server refuses an invitation, the admin page shows a copyable invite link after creating the invitation.
+> **Note:** What is saved under Technical settings wins over `APP_URL`, `APP_TIMEZONE` and the `SMTP_*` variables, also after a restart. `APP_URL` still decides whether the login cookie is HTTPS-only.
+>
+> If SMTP is not configured, or the mail server refuses an invitation, the admin page shows a copyable invite link after creating the invitation.
 
 ## Quick Start with Docker
 
@@ -100,35 +109,6 @@ Then run:
 docker compose up -d
 ```
 
-### With SMTP (email invitations)
-
-```yaml
-services:
-  readingcircle:
-    image: jvanerven/readingcircle:latest
-    container_name: readingcircle
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    volumes:
-      - readingcircle-data:/app/data
-    environment:
-      - JWT_SECRET=your-random-secret-here
-      - JWT_REFRESH_SECRET=your-random-refresh-secret-here
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=MyP@ssw0rd!
-      - APP_URL=https://readingcircle.example.com
-      - SMTP_HOST=smtp.gmail.com
-      - SMTP_PORT=587
-      - SMTP_SECURE=false
-      - SMTP_USER=your-email@gmail.com
-      - SMTP_PASS=your-app-password
-      - SMTP_FROM=your-email@gmail.com
-
-volumes:
-  readingcircle-data:
-```
-
 ### Behind a Reverse Proxy (Traefik example)
 
 ```yaml
@@ -170,6 +150,30 @@ networks:
 3. Complete the first-time setup (set a new password and email)
 4. Invite other members from the Members page
 
+## Technical settings
+
+The mail server, the automatic reminders, the address in emails and their time zone are set in the browser, by the Technical Admin. There is no account for that: whoever can reach the server asks it for a backup code.
+
+```bash
+docker exec readingcircle backup-code
+```
+
+Enter the code at `/technical` (there is a link on the login page). A code works once, for 10 minutes, and opens the settings for an hour. Ordinary admins can't open them, because whoever controls the mail server can receive everyone's reset links.
+
+After saving a mail server, send a test email from the same page. The password is stored in the database, is never shown again, and is left out of the database download.
+
+## When the app sends email
+
+| Email | When | To |
+|-------|------|----|
+| Invitation | An admin invites someone or sends the invitation again | That person |
+| Password reset | Someone asks for it on the login page | That member |
+| Voting is open | The host starts the vote for the first time | All members |
+| Reminder | Once, 3 days after the vote opened (1 to 14 days, or off), and whenever the host sends one (at most once an hour) | Members who still have to vote or fill in dates |
+| The chosen book | The host starts reading | All members |
+
+The automatic reminder waits another day if the host has just sent one by hand. Votes that were already open when you upgraded count from the moment of the upgrade.
+
 ## Forgotten passwords
 
 With SMTP configured, members reset their own password through "Forgot your password?" on the login page.
@@ -207,13 +211,33 @@ Admins can import a CSV file on the Admin page, up to 500 rows at a time. Only `
 
 This needs outgoing access to `openlibrary.org`. Set `OPENLIBRARY_BASE_URL` to use a mirror.
 
+### Importing past meets
+
+On the Admin page, under **Import past meets**, paste your old list or upload a CSV file, up to 500 meets at a time. Cells copied straight from a spreadsheet work too.
+
+```csv
+date;host;book;author;location
+12-3-2019;Sanne;Stoner;John Williams;At home
+2019-06-20 20:00;Piet;The Vegetarian;Han Kang;
+```
+
+Only the host and the book are needed. Dutch column names (`datum`, `host`, `boek`, `auteur`, `locatie`) and Dutch dates such as `12 maart 2019` are understood, and a date without a time becomes 19:00.
+
+Nothing is imported until you confirm. First you see the whole list and settle what the app could not match:
+
+- a host who is not a member: choose the member who is meant, or keep the name as a former member without an account;
+- a book that is not on the reading list: add it with its author, or choose the book it really is;
+- a date the app can't read: fill it in, or leave the meet out.
+
+Imported meets are completed right away and no email goes out. They can't be deleted in the app, so download the database first if you want a way back.
+
 ## Data Persistence
 
 The SQLite database is stored at `/app/data/readingcircle.db` inside the container. Mount a volume to `/app/data` to persist data across container restarts and upgrades.
 
 ### Backup and restore
 
-Admins download a copy of the whole database on the Admin page (**Download Database**). The copy is taken while the app keeps running. It contains the members with their hashed passwords, so keep it private. Logins, unused invitations and unused reset links are left out.
+Admins download a copy of the whole database on the Admin page (**Download database**). The copy is taken while the app keeps running. It contains the members with their hashed passwords, so keep it private. Logins, unused invitations, unused reset links and the password of the mail server are left out; after a restore, enter that password again under Technical settings.
 
 To restore, stop the container, replace `readingcircle.db` in the data volume with the downloaded file, delete `readingcircle.db-wal` and `readingcircle.db-shm` if they are there, and start the container again. Everyone has to log in again.
 

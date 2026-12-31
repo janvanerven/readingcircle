@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { AppIcon, IconButton } from '@/components/ui';
+import { Avatar } from '@/components/Avatar';
 import { helpSectionFor } from '@/lib/help';
 
 /** A row in the menu that opens on small screens */
@@ -68,7 +69,8 @@ export function Layout() {
             </nav>
 
             <div className="hidden lg:flex items-center gap-1">
-              <span className="text-xs text-muted inline-flex items-center gap-1 mr-2">
+              <span className="text-xs text-muted inline-flex items-center gap-1.5 mr-2">
+                {user && <Avatar userId={user.id} username={user.username} size="sm" />}
                 {user?.username}
                 {user?.isAdmin && (
                   <span title={t('common.admin')}><Shield className="size-3.5 text-primary" /></span>
@@ -136,6 +138,7 @@ export function Layout() {
               ))}
               <div className="border-t border-line pt-3 mt-3">
                 <div className="px-3 py-2 text-xs text-muted inline-flex items-center gap-1 flex-wrap">
+                  {user && <Avatar userId={user.id} username={user.username} size="sm" />}
                   {t('nav.signedInAs')} <strong className="text-ink">{user?.username}</strong>
                   {user?.isAdmin && (
                     <span title={t('common.admin')}><Shield className="size-3.5 text-primary" /></span>

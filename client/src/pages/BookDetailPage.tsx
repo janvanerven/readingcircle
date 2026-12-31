@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { BookOpen, ArrowLeft, MessageSquare, Calendar, Pencil, Trash2, X, CheckCircle } from 'lucide-react';
 import { BookCover } from '@/components/BookCover';
 import { BookLookupField } from '@/components/import/BookLookupField';
@@ -12,7 +12,7 @@ import { phaseDotColors, phaseTextColors } from '@/lib/phase-styles';
 import type { BookDetailResponse } from '@readingcircle/shared';
 import { BOOK_TYPES } from '@readingcircle/shared';
 import type { MeetPhase } from '@readingcircle/shared';
-import { Alert, Button, Card, EmptyState, IconButton, Input, Inset, Label, Loading, PageTitle, SectionTitle, Select, TextLink, Textarea } from '@/components/ui';
+import { Alert, Button, Card, EmptyState, IconButton, Input, Inset, Label, Loading, PageTitle, SectionTitle, Select, TextLink, Textarea, useConfirm } from '@/components/ui';
 
 export function BookDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -33,9 +33,7 @@ export function BookDetailPage() {
   const [editError, setEditError] = useState('');
 
   // Delete state
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
+  const [ask, dialog] = useConfirm();
 
   const [loadError, setLoadError] = useState(false);
 
@@ -95,19 +93,17 @@ export function BookDetailPage() {
     }
   };
 
-  const handleDelete = async () => {
-    setDeleting(true);
-    setDeleteError('');
-    try {
+  const askDelete = () => ask({
+    title: t('bookDetail.deleteTitle', { title: book?.title }),
+    body: <p>{t('bookDetail.deleteMeans')}</p>,
+    confirmLabel: t('bookDetail.deleteBook'),
+    keepLabel: t('bookDetail.keepBook'),
+    danger: true,
+    action: async () => {
       await api(`/books/${id}`, { method: 'DELETE' });
       navigate('/books');
-    } catch (err: unknown) {
-      // Shown inside the confirmation box, so that stays open
-      setDeleteError(err instanceof ApiError ? err.message : 'Failed to delete book');
-    } finally {
-      setDeleting(false);
-    }
-  };
+    },
+  });
 
   const handleComment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -256,7 +252,7 @@ export function BookDetailPage() {
             <div className="flex gap-3">
               <Button variant="primary"
                 type="submit"
-                disabled={editSaving}
+                busy={editSaving}
               >
                 {editSaving ? t('bookDetail.saving') : t('bookDetail.saveChanges')}
               </Button>
@@ -318,7 +314,7 @@ export function BookDetailPage() {
                   </IconButton>
                   {canDelete ? (
                     <IconButton tone="danger"
-                      onClick={() => setShowDeleteConfirm(true)}
+                      onClick={askDelete}
                       label={t('common.delete')}
                     >
                       <Trash2 />
@@ -342,28 +338,7 @@ export function BookDetailPage() {
           </>
         )}
 
-        {/* Delete confirmation */}
-        {showDeleteConfirm && (
-          <Alert icon={false} className="mt-4 p-4">
-            <p className="mb-3">{t('bookDetail.deleteConfirm', { title: book.title })}</p>
-            {deleteError && (
-              <p className="mb-3 font-bold">{deleteError}</p>
-            )}
-            <div className="flex gap-3">
-              <Button variant="danger"
-                onClick={handleDelete}
-                disabled={deleting}
-              >
-                {deleting ? t('bookDetail.deleting') : t('bookDetail.yesDelete')}
-              </Button>
-              <Button variant="quiet"
-                onClick={() => { setShowDeleteConfirm(false); setDeleteError(''); }}
-              >
-                {t('common.cancel')}
-              </Button>
-            </div>
-          </Alert>
-        )}
+        {dialog}
       </Card>
 
       {/* Meet history */}
@@ -447,7 +422,7 @@ export function BookDetailPage() {
           />
           <Button variant="primary"
             type="submit"
-            disabled={submitting || !comment.trim()}
+            busy={submitting} disabled={!comment.trim()}
           >
             {t('common.post')}
           </Button>

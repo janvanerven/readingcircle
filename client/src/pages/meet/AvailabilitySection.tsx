@@ -4,8 +4,8 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn, formatDateTime, toLocalDateTimeInput } from '@/lib/utils';
 import { Clock, Check, X, Minus } from 'lucide-react';
-import type { MeetDetailResponse } from '@readingcircle/shared';
-import { Alert, Button, Card, IconButton, Input, Inset, SectionTitle, Select, tableClass } from '@/components/ui';
+import type { DateOptionResponse, MeetDetailResponse } from '@readingcircle/shared';
+import { Alert, Badge, Button, Card, IconButton, Input, Inset, MailNote, SectionTitle, tableClass, useConfirm } from '@/components/ui';
 
 export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
   meet: MeetDetailResponse; onUpdate: () => void; isHostOrAdmin: boolean;
@@ -16,6 +16,8 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
   const [submitting, setSubmitting] = useState(false);
   const [showAddDate, setShowAddDate] = useState(false);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [ask, dialog] = useConfirm();
   const [newDateTime, setNewDateTime] = useState(() => {
     // Default to today at 19:00 local time
     const d = new Date();
@@ -49,15 +51,17 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
     }
   };
 
-  const removeDateOption = async (optionId: string) => {
-    setError('');
-    try {
-      await api(`/meets/${meet.id}/date-options/${optionId}`, { method: 'DELETE' });
+  const removeDateOption = (option: DateOptionResponse) => ask({
+    title: t('meetDetail.removeDateTitle', { date: formatDateTime(option.dateTime) }),
+    body: <MailNote sends={false}>{t('mail.none')}</MailNote>,
+    confirmLabel: t('meetDetail.removeDateOption'),
+    keepLabel: t('meetDetail.keepDate'),
+    danger: true,
+    action: async () => {
+      await api(`/meets/${meet.id}/date-options/${option.id}`, { method: 'DELETE' });
       onUpdate();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed');
-    }
-  };
+    },
+  });
 
   const submitAvailability = async () => {
     setError('');
@@ -65,6 +69,7 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
     try {
       const voteArray = Object.entries(votes).map(([dateOptionId, availability]) => ({ dateOptionId, availability }));
       await api(`/meets/${meet.id}/date-votes`, { method: 'PUT', body: JSON.stringify({ votes: voteArray }) });
+      setSaved(true);
       onUpdate();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed');
@@ -73,18 +78,22 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
     }
   };
 
-  const selectDate = async (dateOptionId: string) => {
-    setError('');
-    try {
+  const selectDate = (option: DateOptionResponse) => ask({
+    title: t('meetDetail.chooseDateTitle', { date: formatDateTime(option.dateTime) }),
+    body: <>
+      <p>{t(meet.phase === 'draft' ? 'meetDetail.chooseDateDraftMeans' : 'meetDetail.chooseDateMeans')}</p>
+      <MailNote sends={false}>{t(meet.emailEnabled ? 'mail.laterReading' : 'mail.none')}</MailNote>
+    </>,
+    confirmLabel: t('meetDetail.selectThisDate'),
+    keepLabel: t('progress.notYet'),
+    action: async () => {
       await api(`/meets/${meet.id}/date-options/select`, {
         method: 'POST',
-        body: JSON.stringify({ dateOptionId }),
+        body: JSON.stringify({ dateOptionId: option.id }),
       });
       onUpdate();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed');
-    }
-  };
+    },
+  });
 
   const clearSelectedDate = async () => {
     setError('');
@@ -114,13 +123,12 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
   const isVoting = meet.phase === 'voting';
 
   return (
-    <Card>
+    <Card id="dates" className="scroll-mt-20">
       <div className="flex items-center justify-between mb-4">
         <SectionTitle className="flex items-center gap-2">
           <Clock className="text-primary" />
           {isDraft ? t('meetDetail.dateOptions') : t('meetDetail.availabilityPoll')}
         </SectionTitle>
-        {error && <Alert>{error}</Alert>}
         {isHostOrAdmin && isDraft && !meet.selectedDate && (
           <Button variant="quiet" onClick={() => {
             if (!showAddDate) {
@@ -140,6 +148,11 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
           }}>{t('meetDetail.addDate')}</Button>
         )}
       </div>
+
+      {error && <Alert className="mb-4">{error}</Alert>}
+      {isVoting && !meet.selectedDate && meet.dateOptions.length > 0 && (
+        <p className="mb-3 text-sm text-muted">{t('meetDetail.availabilityHint')}</p>
+      )}
 
       {meet.selectedDate && (
         <Inset className="mb-4 px-3 py-2 flex items-center gap-2 min-h-row">
@@ -167,9 +180,9 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
               {isHostOrAdmin && (
                 <div className="flex gap-1">
                   {meet.dateOptions.length === 1 && !meet.selectedDate && (
-                    <IconButton tone="primary" onClick={() => selectDate(opt.id)} label={t('meetDetail.selectThisDate')}><Check /></IconButton>
+                    <Button onClick={() => selectDate(opt)}>{t('meetDetail.selectThisDate')}</Button>
                   )}
-                  <IconButton tone="danger" onClick={() => removeDateOption(opt.id)} label={t('meetDetail.removeDateOption')}><X /></IconButton>
+                  <IconButton tone="danger" onClick={() => removeDateOption(opt)} label={t('meetDetail.removeDateOption')}><X /></IconButton>
                 </div>
               )}
             </div>
@@ -210,36 +223,44 @@ export function AvailabilitySection({ meet, onUpdate, isHostOrAdmin }: {
                     );
                   })}
                   <td className={cn(tableClass.td, 'text-center')}>
-                    <Select
-                      value={votes[opt.id] || 'no_response'}
-                      onChange={e => setVotes({ ...votes, [opt.id]: e.target.value })}
-                      className="w-auto inline-block"
-                    >
-                      <option value="no_response">—</option>
-                      <option value="available">{t('meetDetail.available')}</option>
-                      <option value="not_available">{t('meetDetail.notAvailable')}</option>
-                      <option value="maybe">{t('meetDetail.maybe')}</option>
-                    </Select>
+                    <span role="group" aria-label={formatDateTime(opt.dateTime)} className="inline-flex gap-1">
+                      {availabilityOptions.map(({ value, label, icon: Icon, color }) => {
+                        const chosen = votes[opt.id] === value;
+                        return (
+                          <button key={value} type="button" aria-pressed={chosen} aria-label={label} title={label}
+                            onClick={() => { setSaved(false); setVotes({ ...votes, [opt.id]: chosen ? 'no_response' : value }); }}
+                            className={cn('inline-flex size-control cursor-pointer items-center justify-center rounded-control border transition-colors',
+                              chosen ? `${color} border-current` : 'border-edge text-muted hover:bg-tint')}>
+                            <Icon />
+                          </button>
+                        );
+                      })}
+                    </span>
                   </td>
                   {isHostOrAdmin && (
                     <td className={cn(tableClass.td, 'text-center pr-0')}>
-                      <IconButton tone="primary" onClick={() => selectDate(opt.id)} label={t('meetDetail.selectThisDate')}><Check /></IconButton>
+                      {opt.dateTime === meet.selectedDate
+                        ? <Badge tone="primary"><Check className="size-3.5" /> {t('meetDetail.chosen')}</Badge>
+                        : <Button onClick={() => selectDate(opt)}>{t('meetDetail.selectThisDate')}</Button>}
                     </td>
                   )}
                 </tr>
               ))}
             </tbody>
           </table>
-          <Button variant="primary" onClick={submitAvailability} disabled={submitting}
-            className="mt-3">
-            {submitting ? t('meetDetail.saving') : t('meetDetail.saveAvailability')}
-          </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button variant="primary" onClick={submitAvailability} busy={submitting} disabled={JSON.stringify(Object.entries(votes).sort(([a], [b]) => a.localeCompare(b))) === savedAvailability}>
+              {submitting ? t('meetDetail.saving') : t('meetDetail.saveAvailability')}
+            </Button>
+            {saved && <span role="status" className="flex items-center gap-1.5 text-sm text-ink"><Check className="text-primary" /> {t('meetDetail.availabilitySaved')}</span>}
+          </div>
         </div>
       )}
 
       {meet.dateOptions.length === 0 && !showAddDate && (
         <p className="text-sm text-muted">{t('meetDetail.noDateOptions')}</p>
       )}
+      {dialog}
     </Card>
   );
 }

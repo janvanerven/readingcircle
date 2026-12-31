@@ -110,7 +110,7 @@ export function SetupPage() {
 
           <Button variant="primary"
             type="submit"
-            disabled={loading}
+            busy={loading}
             className="w-full"
           >
             {loading ? t('auth.setup.saving') : t('auth.setup.completeSetup')}

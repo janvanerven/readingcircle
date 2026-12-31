@@ -103,7 +103,8 @@ export function ImportReviewTable({ rows, committing, saving, onUpdateRow, onCom
         <div className="flex flex-wrap gap-3">
           <Button variant="primary"
             onClick={onCommit}
-            disabled={matched === 0 || committing || saving}
+            busy={committing}
+            disabled={matched === 0 || saving}
           >
             {committing ? t('admin.importing') : t('importJob.importBooks', { count: matched })}
           </Button>

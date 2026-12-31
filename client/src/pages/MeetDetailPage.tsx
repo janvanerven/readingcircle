@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDateTime, meetLabel } from '@/lib/utils';
-import { ArrowLeft, Calendar, MapPin, X, Trash2, Pencil } from 'lucide-react';
-import { PhaseStepper } from '@/components/PhaseStepper';
+import { ArrowLeft, Calendar, MapPin, X, Pencil } from 'lucide-react';
+import { Avatar } from '@/components/Avatar';
+import { MeetProgress } from '@/components/MeetProgress';
 import { AggregatedRankingSection } from './meet/AggregatedRankingSection';
 import { AvailabilitySection } from './meet/AvailabilitySection';
 import { CandidatesSection } from './meet/CandidatesSection';
@@ -13,9 +14,10 @@ import { SelectedBookSection } from './meet/SelectedBookSection';
 import { MissingDateForm } from './meet/MissingDateForm';
 import { Top5Section } from './meet/Top5Section';
 import { VotingResultsSection } from './meet/VotingResultsSection';
+import { VotersSection } from './meet/VotersSection';
 import { VotingSection } from './meet/VotingSection';
 import type { MeetDetailResponse, BookResponse, AggregatedRankingResponse, UserResponse } from '@readingcircle/shared';
-import { Alert, Badge, Button, Card, EmptyState, IconButton, Input, Label, Loading, PageTitle, SectionTitle, Select, TextLink, Textarea } from '@/components/ui';
+import { Alert, Button, Card, EmptyState, IconButton, Input, Label, Loading, PageTitle, SectionTitle, Select, TextLink, Textarea } from '@/components/ui';
 
 export function MeetDetailPage() {
   const { t } = useTranslation();
@@ -32,7 +34,6 @@ export function MeetDetailPage() {
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const [members, setMembers] = useState<UserResponse[]>([]);
-  const [deleteError, setDeleteError] = useState('');
 
   const loadMeet = useCallback(async () => {
     const currentId = id;
@@ -89,7 +90,7 @@ export function MeetDetailPage() {
   const isHostOrAdmin = meet.hostId === user?.id || user?.isAdmin;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <TextLink to="/meets" className="inline-flex items-center gap-1 text-sm">
         <ArrowLeft /> {t('meetDetail.backToMeets')}
       </TextLink>
@@ -139,7 +140,7 @@ export function MeetDetailPage() {
                 rows={3} />
             </div>
             <div className="flex gap-3">
-              <Button variant="primary" type="submit" disabled={editSaving}>
+              <Button variant="primary" type="submit" busy={editSaving}>
                 {editSaving ? t('meetDetail.saving') : t('common.save')}
               </Button>
               <Button variant="quiet" onClick={() => setEditing(false)}>
@@ -153,7 +154,9 @@ export function MeetDetailPage() {
               <div>
                 <PageTitle>{meetLabel(meet)}</PageTitle>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-muted">
-                  <span>{t('meetDetail.host', { name: meet.hostUsername })}</span>
+                  <span className="flex items-center gap-1.5">
+                    <Avatar userId={meet.hostId} username={meet.hostUsername} size="sm" /> {t('meetDetail.host', { name: meet.hostUsername })}
+                  </span>
                   {meet.location && <span className="flex items-center gap-1"><MapPin /> {meet.location}</span>}
                   {meet.selectedDate && <span className="flex items-center gap-1"><Calendar /> {formatDateTime(meet.selectedDate)}</span>}
                 </div>
@@ -184,51 +187,20 @@ export function MeetDetailPage() {
               </div>
             </div>
 
-            {/* Phase stepper / cancelled badge */}
-            {meet.phase !== 'cancelled' ? (
-              <PhaseStepper
-                currentPhase={meet.phase}
-                isHostOrAdmin={!!isHostOrAdmin}
-                onPhaseChange={async (phase) => {
-                  await api(`/meets/${meet.id}/phase`, { method: 'POST', body: JSON.stringify({ phase }) });
-                  loadMeet();
-                }}
-                onDelete={async () => {
-                  await api(`/meets/${meet.id}`, { method: 'DELETE' });
-                  navigate('/meets');
-                }}
-                onCancel={async () => {
-                  await api(`/meets/${meet.id}/phase`, { method: 'POST', body: JSON.stringify({ phase: 'cancelled' }) });
-                  loadMeet();
-                }}
-                hasBookAndDate={!!meet.selectedBookId && !!meet.selectedDate}
-                canStartVoting={meet.candidates.length >= 2 || meet.dateOptions.length >= 2}
-                canBackToDraft={meet.phase === 'voting' && !meet.votingPointsRevealed}
-                meetId={meet.id}
-              />
-            ) : (
-              <div className="flex items-center gap-2 mt-4">
-                <Badge>{t('meets.phases.cancelled')}</Badge>
-                {isHostOrAdmin && (
-                  <IconButton tone="danger"
-                    onClick={async () => {
-                      if (!confirm(t('meetDetail.confirmDelete'))) return;
-                      setDeleteError('');
-                      try {
-                        await api(`/meets/${meet.id}`, { method: 'DELETE' });
-                        navigate('/meets');
-                      } catch (err: unknown) {
-                        setDeleteError(err instanceof Error ? err.message : t('common.actionFailed'));
-                      }
-                    }}
-                    label={t('meetDetail.deleteMeet')}
-                  >
-                    <Trash2 />
-                  </IconButton>
-                )}
-              </div>
-            )}
-            {deleteError && <Alert className="mt-3">{deleteError}</Alert>}
+            <MeetProgress
+              meet={meet}
+              userId={user?.id}
+              isHostOrAdmin={!!isHostOrAdmin}
+              onPhaseChange={async (phase) => {
+                await api(`/meets/${meet.id}/phase`, { method: 'POST', body: JSON.stringify({ phase }) });
+                await loadMeet();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onDelete={async () => {
+                await api(`/meets/${meet.id}`, { method: 'DELETE' });
+                navigate('/meets');
+              }}
+            />
           </>
         )}
       </Card>
@@ -245,7 +217,10 @@ export function MeetDetailPage() {
 
       {/* Voting: shown in voting phase */}
       {meet.phase === 'voting' && (
-        <VotingSection meet={meet} onUpdate={loadMeet} isHostOrAdmin={!!isHostOrAdmin} />
+        <>
+          <VotingSection meet={meet} onUpdate={loadMeet} isHostOrAdmin={!!isHostOrAdmin} />
+          <VotersSection meet={meet} userId={user?.id} isHostOrAdmin={!!isHostOrAdmin} onUpdate={loadMeet} />
+        </>
       )}
 
       {(meet.phase === 'reading' || meet.phase === 'completed') && (

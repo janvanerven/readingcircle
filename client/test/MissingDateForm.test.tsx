@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../src/i18n';
@@ -18,9 +18,12 @@ describe('the date of a completed meet that has none', () => {
     render(<MissingDateForm meetId="m1" onSaved={onSaved} />);
 
     await user.click(screen.getByRole('button', { name: 'Add the date' }));
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save the date' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Date and time of the meet'), { target: { value: '2025-11-20T19:30' } });
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save the date' }));
+    // It cannot be changed afterwards, so the app asks first
+    expect(requests).toEqual([]);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save the date' }));
 
     expect(requests).toEqual([{ url: '/api/meets/m1', method: 'PUT', body: { selectedDate: new Date(2025, 10, 20, 19, 30).toISOString() } }]);
     expect(onSaved).toHaveBeenCalledOnce();
@@ -34,10 +37,10 @@ describe('the date of a completed meet that has none', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add the date' }));
     fireEvent.change(screen.getByLabelText('Date and time of the meet'), { target: { value: '2025-11-20T19:30' } });
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save the date' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save the date' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe('A completed meet can no longer be edited');
     expect(onSaved).not.toHaveBeenCalled();
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

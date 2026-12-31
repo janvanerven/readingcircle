@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LanguageToggle } from '@/components/LanguageToggle';
-import { Alert, AppIcon, Button, Card, Input, Label, PageTitle, SectionTitle, TextLink } from '@/components/ui';
+import { Alert, AppIcon, Button, Card, Input, Label, MailNote, PageTitle, SectionTitle, TextLink } from '@/components/ui';
 
 export function ForgotPasswordPage() {
   const { t } = useTranslation();
@@ -92,9 +92,10 @@ export function ForgotPasswordPage() {
                     placeholder="your@email.com"
                   />
                 </div>
+                <MailNote sends>{t('mail.resetLink')}</MailNote>
                 <Button variant="primary"
                   type="submit"
-                  disabled={submitting}
+                  busy={submitting}
                   className="w-full"
                 >
                   {submitting ? t('auth.forgot.sending') : t('auth.forgot.sendResetLink')}

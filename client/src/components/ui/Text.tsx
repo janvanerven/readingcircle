@@ -16,11 +16,6 @@ export function SectionTitle({ as: Tag = 'h2', className, ...props }: SectionTit
   return <Tag className={cn('font-heading font-semibold text-ink', Tag === 'h2' ? 'text-lg' : 'text-base', className)} {...props} />;
 }
 
-/** Shown while a page or a section is loading. */
-export function Loading({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p role="status" className={cn('text-muted animate-pulse', className)} {...props} />;
-}
-
 /** A link inside the app, in the primary colour. */
 export function TextLink({ className, ...props }: LinkProps) {
   return <Link className={cn('text-primary font-bold rounded-sm hover:underline underline-offset-2', className)} {...props} />;

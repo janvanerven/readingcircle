@@ -40,14 +40,15 @@ export function ConfirmDialog({
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`}
-      className="m-auto w-[min(410px,90%)] rounded-[12px] border border-line bg-canvas p-6 text-ink backdrop:bg-[#10182066]">
+      onCancel={e => { if (busy) e.preventDefault(); }}
+      className="m-auto w-[min(440px,92%)] rounded-[12px] border border-line bg-canvas p-6 text-ink backdrop:bg-[#10182066]">
       <SectionTitle id={`${id}-title`} className="mb-2">{title}</SectionTitle>
-      <div id={`${id}-text`} className="space-y-2 text-sm">{children}</div>
+      <div id={`${id}-text`} className="space-y-3 text-sm">{children}</div>
       {error && <Alert className="mt-4">{error}</Alert>}
       {/* The safe choice comes first, so it is the one that gets the focus */}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Button onClick={() => ref.current!.close()}>{keepLabel}</Button>
-        <Button variant={danger ? 'danger' : 'primary'} aria-busy={busy} onClick={() => { if (!busy) onConfirm(); }}>
+        <Button disabled={busy} onClick={() => ref.current!.close()}>{keepLabel}</Button>
+        <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
           {busy ? busyLabel : confirmLabel}
         </Button>
       </div>

@@ -100,7 +100,7 @@ export function ResetPasswordPage() {
                 </div>
                 <Button variant="primary"
                   type="submit"
-                  disabled={submitting}
+                  busy={submitting}
                   className="w-full"
                 >
                   {submitting ? t('auth.reset.resetting') : t('auth.reset.resetPassword')}
