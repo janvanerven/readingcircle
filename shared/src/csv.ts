@@ -1,8 +1,16 @@
-/**
- * Minimal RFC 4180 CSV parser. The delimiter (`,`, `;` or a tab, as in cells pasted from a spreadsheet) is detected from the header line.
- * Returns one record per non-blank data row, keyed by lower-cased header name.
- */
+/** Reads a CSV text like `parseCsvRows`, into one record per data row, keyed by lower-cased header name. */
 export function parseCsv(text: string): Record<string, string>[] {
+  const [header, ...data] = parseCsvRows(text);
+  if (!header) return [];
+  const names = header.map(h => h.toLowerCase());
+  return data.map(values => Object.fromEntries(names.map((name, i) => [name, values[i] ?? ''])));
+}
+
+/**
+ * Minimal RFC 4180 CSV parser. The delimiter (`,`, `;` or a tab, as in cells pasted from a spreadsheet) is detected from the first line.
+ * Returns the cells of every row that is not blank.
+ */
+export function parseCsvRows(text: string): string[][] {
   const input = text.replace(/^\uFEFF/, '');
   const delimiter = detectDelimiter(input);
 
@@ -44,11 +52,7 @@ export function parseCsv(text: string): Record<string, string>[] {
     }
   }
   endRow();
-
-  const [header, ...data] = rows;
-  if (!header) return [];
-  const names = header.map(h => h.toLowerCase());
-  return data.map(values => Object.fromEntries(names.map((name, i) => [name, values[i] ?? ''])));
+  return rows;
 }
 
 function detectDelimiter(input: string): ',' | ';' | '\t' {

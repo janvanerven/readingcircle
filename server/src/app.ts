@@ -55,7 +55,7 @@ export function createApp() {
     credentials: true,
   }));
   // Admin imports can hold up to 500 rows, so they get a larger body limit
-  app.use(['/api/books/import', '/api/meets/import', '/api/import-jobs'], express.json({ limit: '2mb' }));
+  app.use(['/api/books/import', '/api/meets/import', '/api/meets/top5/import', '/api/import-jobs'], express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '100kb' }));
   // Express 5 leaves req.body undefined when nothing was parsed; routes destructure it
   app.use((req, _res, next) => {

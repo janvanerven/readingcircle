@@ -231,6 +231,19 @@ Nothing is imported until you confirm. First you see the whole list and settle w
 
 Imported meets are completed right away and no email goes out. They can't be deleted in the app, so download the database first if you want a way back.
 
+### Importing past Top 5 lists
+
+Do this after the meets: a Top 5 belongs to a meet, and can only hold books the circle has read. Under **Import past Top 5 lists**, paste the lists the way you kept them, up to 1000 at a time:
+
+```csv
+date;member;1;2;3;4;5
+12-3-2019;Sanne;Stoner;Emma;Pachinko;Max Havelaar;The Vegetarian
+```
+
+A column per member with the places 1 to 5 as lines, or a line per book with `member;rank;book`, works too. The date may also be a year (its last meet) or the book of the meet. Lists without any of these go to the latest meet, unless you choose another one. Titles don't have to match exactly; what the app can't place, you choose from a list.
+
+Every member counts once in the group ranking, with the list for their latest meet. A list that is already in the app stays, unless you choose to replace it.
+
 ## Data Persistence
 
 The SQLite database is stored at `/app/data/readingcircle.db` inside the container. Mount a volume to `/app/data` to persist data across container restarts and upgrades.
