@@ -9,6 +9,7 @@ import { CoversSection } from './admin/CoversSection';
 import { CsvImportSection } from './admin/CsvImportSection';
 import { MembersSection } from './admin/MembersSection';
 import { PastMeetsSection } from './admin/PastMeetsSection';
+import { PastTop5Section } from './admin/PastTop5Section';
 import { Card, PageTitle, SectionTitle, buttonVariants } from '@/components/ui';
 
 const BOOK_CSV_HEADERS = ['title', 'author', 'year', 'country', 'originalLanguage', 'type', 'introduction'] as const;
@@ -40,6 +41,7 @@ export function AdminPage() {
 
       <SectionTitle className="pt-2">{t('admin.booksAndMeets')}</SectionTitle>
       <PastMeetsSection />
+      <PastTop5Section />
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <ImportJobCard />
         <CsvImportSection<BookRow>

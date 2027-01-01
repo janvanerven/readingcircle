@@ -290,6 +290,23 @@ export interface ImportMeetsResponse {
   errors: { row: number; error: string }[];
 }
 
+/** One member's Top 5 for one past meet. */
+export interface ImportTop5Row {
+  meetId: string;
+  /** The member's id, or the name of someone without an account. */
+  userId?: string;
+  member?: string;
+  /** Keep an unknown name as a former member instead of refusing the row. */
+  formerMember?: boolean;
+  entries: { bookId: string; rank: number }[];
+}
+
+export interface ImportTop5Response {
+  imported: number;
+  membersAdded: number;
+  errors: { row: number; error: string }[];
+}
+
 export interface InvitationResponse {
   id: string;
   email: string;

@@ -1,7 +1,10 @@
+import type { ImportTop5Response } from '@readingcircle/shared';
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import { db, schema, sqlite } from '../../db';
-import { eq, ne, and, sql } from 'drizzle-orm';
+import { eq, ne, and, inArray, sql } from 'drizzle-orm';
+import { addFormerMember, checkFormerMemberName, findMemberByName } from '../../lib/formerMembers';
+import { requireAdmin } from '../../middleware/auth';
 import { AppError } from '../../middleware/error';
 import { idField, listOf, parseBody, z } from '../../utils/body';
 import { getMeetLabel } from './shared';
@@ -139,6 +142,120 @@ top5Routes.get('/top5/aggregate', (_req: Request, res: Response, next: NextFunct
   }
 });
 
+/** The books the circle has read or is reading: only those can be ranked. */
+function readBookIds(): Set<string> {
+  return new Set(db.select({ bookId: schema.meets.selectedBookId }).from(schema.meets)
+    .where(inArray(schema.meets.phase, ['completed', 'reading'])).all()
+    .map(m => m.bookId).filter((id): id is string => !!id));
+}
+
+type Entry = { bookId: string; rank: number };
+
+function checkEntries(entries: Entry[], validBookIds: Set<string>): void {
+  if (new Set(entries.map(e => e.rank)).size !== entries.length) {
+    throw new AppError(400, 'Duplicate ranks are not allowed');
+  }
+  if (new Set(entries.map(e => e.bookId)).size !== entries.length) {
+    throw new AppError(400, 'Duplicate books are not allowed');
+  }
+  if (entries.some(e => !validBookIds.has(e.bookId))) {
+    throw new AppError(400, 'Only books that have been selected in completed or current meets can be in your Top 5');
+  }
+}
+
+/** Puts a member's list in place of the one they had for this meet. */
+function saveTop5(meetId: string, userId: string, entries: Entry[]): void {
+  db.delete(schema.meetTop5).where(and(eq(schema.meetTop5.meetId, meetId), eq(schema.meetTop5.userId, userId))).run();
+  for (const { bookId, rank } of entries) {
+    db.insert(schema.meetTop5).values({ id: randomUUID(), meetId, userId, bookId, rank }).run();
+  }
+}
+
+const entriesField = listOf({
+  bookId: idField('Each entry requires a bookId'),
+  rank: z.number({ error: RANK_MESSAGE }).int(RANK_MESSAGE).min(1, RANK_MESSAGE).max(5, RANK_MESSAGE),
+}, 'entries array is required', 'Each entry requires a bookId');
+
+// === Top 5 lists from before the app ===
+
+const MAX_IMPORT = 1000;
+
+const importRowSchema = z.object({
+  meetId: idField('Meet not found'),
+  userId: z.string().max(100).nullish(),
+  member: z.string().trim().max(100, 'Name is too long').nullish(),
+  formerMember: z.boolean().nullish(),
+  entries: entriesField,
+}, { error: 'Invalid row' });
+
+top5Routes.post('/top5/import', requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { lists, replace } = (req.body ?? {}) as { lists: unknown; replace?: unknown };
+    if (!Array.isArray(lists)) throw new AppError(400, 'lists array is required');
+    if (lists.length > MAX_IMPORT) throw new AppError(400, `Maximum ${MAX_IMPORT} lists per import`);
+
+    const validBookIds = readBookIds();
+    const result: ImportTop5Response = { imported: 0, membersAdded: 0, errors: [] };
+    const inThisImport = new Set<string>();
+
+    /** Checks everything about a row before writing anything, so a refused row leaves nothing behind. */
+    const importRow = (raw: unknown) => {
+      const parsed = importRowSchema.safeParse(raw);
+      if (!parsed.success) throw new AppError(400, parsed.error.issues[0]?.message ?? 'Invalid row');
+      const row = parsed.data;
+      if (row.entries.length === 0) throw new AppError(400, 'The list is empty');
+      checkEntries(row.entries, validBookIds);
+
+      const meet = db.select({ phase: schema.meets.phase }).from(schema.meets).where(eq(schema.meets.id, row.meetId)).get();
+      if (!meet) throw new AppError(404, 'Meet not found');
+      if (meet.phase !== 'completed' && meet.phase !== 'reading') {
+        throw new AppError(400, 'Top 5 can only be submitted during reading or completed phase');
+      }
+
+      let userId: string | undefined;
+      if (row.userId) {
+        userId = db.select({ id: schema.users.id }).from(schema.users)
+          .where(and(eq(schema.users.id, row.userId), eq(schema.users.isTemporary, false))).get()?.id;
+        if (!userId) throw new AppError(404, 'Member not found');
+      } else {
+        if (!row.member) throw new AppError(400, 'Member is required');
+        userId = findMemberByName(row.member);
+        if (!userId) {
+          if (!row.formerMember) throw new AppError(400, `Member not found: ${row.member}`);
+          checkFormerMemberName(row.member);
+          userId = addFormerMember(row.member);
+          result.membersAdded++;
+        }
+      }
+
+      const key = `${row.meetId} ${userId}`;
+      if (inThisImport.has(key)) throw new AppError(409, 'This member has two lists for the same meet');
+      const existing = db.select({ id: schema.meetTop5.id }).from(schema.meetTop5)
+        .where(and(eq(schema.meetTop5.meetId, row.meetId), eq(schema.meetTop5.userId, userId))).get();
+      if (existing && replace !== true) throw new AppError(409, 'already there');
+
+      saveTop5(row.meetId, userId, row.entries);
+      inThisImport.add(key);
+      result.imported++;
+    };
+
+    sqlite.transaction(() => {
+      lists.forEach((row, index) => {
+        try {
+          importRow(row);
+        } catch (err) {
+          if (!(err instanceof AppError)) throw err;
+          result.errors.push({ row: index + 1, error: err.message });
+        }
+      });
+    })();
+
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // === Top 5 ===
 
 // Submit top 5
@@ -150,69 +267,16 @@ top5Routes.post('/:id/top5', (req: Request, res: Response, next: NextFunction) =
       throw new AppError(400, 'Top 5 can only be submitted during reading or completed phase');
     }
 
-    const { entries } = parseBody(req, {
-      entries: listOf({
-        bookId: idField('Each entry requires a bookId'),
-        rank: z.number({ error: RANK_MESSAGE }).int(RANK_MESSAGE).min(1, RANK_MESSAGE).max(5, RANK_MESSAGE),
-      }, 'entries array is required', 'Each entry requires a bookId'),
-    });
+    const { entries } = parseBody(req, { entries: entriesField });
 
-    // Validate no duplicate ranks
-    const ranks = entries.map(e => e.rank);
-    if (new Set(ranks).size !== ranks.length) {
-      throw new AppError(400, 'Duplicate ranks are not allowed');
-    }
-    // Validate no duplicate bookIds
-    const bookIds = entries.map(e => e.bookId);
-    if (new Set(bookIds).size !== bookIds.length) {
-      throw new AppError(400, 'Duplicate books are not allowed');
-    }
-
-    // Validate: only books that were selectedBook in completed meets
-    const completedMeets = db.select({ selectedBookId: schema.meets.selectedBookId })
-      .from(schema.meets)
-      .where(eq(schema.meets.phase, 'completed'))
-      .all();
-    const validBookIds = new Set(completedMeets.map(m => m.selectedBookId).filter(Boolean));
-
-    // Also allow books from meets in reading phase (including current)
-    const readingMeets = db.select({ selectedBookId: schema.meets.selectedBookId })
-      .from(schema.meets)
-      .where(eq(schema.meets.phase, 'reading'))
-      .all();
-    readingMeets.forEach(m => { if (m.selectedBookId) validBookIds.add(m.selectedBookId); });
-
-    for (const entry of entries) {
-      if (!validBookIds.has(entry.bookId)) {
-        throw new AppError(400, 'Only books that have been selected in completed or current meets can be in your Top 5');
-      }
-    }
-
+    const validBookIds = readBookIds();
+    checkEntries(entries, validBookIds);
     if (entries.length > Math.min(5, validBookIds.size)) {
       throw new AppError(400, `You can only select up to ${Math.min(5, validBookIds.size)} books`);
     }
 
     // B3: Wrap top5 submission in transaction
-    const submitTop5 = sqlite.transaction(() => {
-      db.delete(schema.meetTop5)
-        .where(and(
-          eq(schema.meetTop5.meetId, req.params.id as string),
-          eq(schema.meetTop5.userId, req.user!.id),
-        ))
-        .run();
-
-      for (const entry of entries) {
-        db.insert(schema.meetTop5).values({
-          id: randomUUID(),
-          meetId: req.params.id as string,
-          userId: req.user!.id,
-          bookId: entry.bookId,
-          rank: entry.rank,
-        }).run();
-      }
-    });
-
-    submitTop5();
+    sqlite.transaction(() => saveTop5(meet.id, req.user!.id, entries))();
 
     res.json({ ok: true });
   } catch (err) {

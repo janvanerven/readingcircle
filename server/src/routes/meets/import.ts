@@ -6,8 +6,9 @@ import { db, schema, sqlite } from '../../db';
 import { eq, and, sql } from 'drizzle-orm';
 import { AppError } from '../../middleware/error';
 import { bookKey, validateBookFields } from '../../lib/books';
+import { addFormerMember, checkFormerMemberName, findMemberByName } from '../../lib/formerMembers';
 import { z } from '../../utils/body';
-import { isValidIsoDate, isValidUsername } from '../../utils/validation';
+import { isValidIsoDate } from '../../utils/validation';
 
 /** Past meets, from the import on the Admin page. */
 export const importRoutes = Router();
@@ -39,9 +40,6 @@ importRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: N
     const result: ImportMeetsResponse = { imported: 0, booksAdded: 0, hostsAdded: 0, errors: [] };
     const now = new Date().toISOString();
 
-    const findHost = (name: string) => db.select({ id: schema.users.id }).from(schema.users)
-      .where(sql`lower(${schema.users.username}) = lower(${name})`).get()?.id;
-
     /** Checks everything about a row before writing anything, so a refused row leaves nothing behind. */
     const importRow = (raw: unknown, index: number) => {
       const parsed = rowSchema.safeParse(raw);
@@ -66,11 +64,10 @@ importRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: N
           .where(and(eq(schema.users.id, row.hostId), eq(schema.users.isTemporary, false))).get()?.id;
         if (!hostId) throw new AppError(400, 'Host not found');
       } else {
-        // The list may name someone who has since been removed (and renamed)
-        hostId = findHost(row.host!) ?? findHost(`${row.host} (removed)`);
+        hostId = findMemberByName(row.host!);
         if (!hostId) {
           if (!row.formerHost) throw new AppError(400, `Host not found: ${row.host}`);
-          if (!isValidUsername(row.host!)) throw new AppError(400, `"${row.host}" cannot be used as a name`);
+          checkFormerMemberName(row.host!);
           newHost = true;
         }
       }
@@ -111,12 +108,7 @@ importRoutes.post('/import', requireAdmin, (req: Request, res: Response, next: N
       }
 
       if (newHost) {
-        // A former member: a name for the history, with no way to log in
-        hostId = randomUUID();
-        db.insert(schema.users).values({
-          id: hostId, username: row.host!, email: '', passwordHash: '!',
-          isAdmin: false, isTemporary: false, disabledAt: now, createdAt: now, updatedAt: now,
-        }).run();
+        hostId = addFormerMember(row.host!);
         result.hostsAdded++;
       }
       if (newBook) {
