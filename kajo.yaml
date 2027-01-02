@@ -1,0 +1,29 @@
+# For whoever runs Reading Circle with Kajo: its icon, and what its Compose file asks for.
+# The app itself needs nothing of this. The format: janvanerven/principles, manifest.md
+manifest: 1
+name: readingcircle
+title: Reading Circle
+description: A book club for a group of friends
+
+icon: client/public/brand/reading-circle/icon.svg
+compose: docker-compose.example.yml
+
+environment:
+  JWT_SECRET:
+    kind: random
+    bytes: 48
+  JWT_REFRESH_SECRET:
+    kind: random
+    bytes: 48
+  ADMIN_USERNAME:
+    kind: input
+    ask: Name of the first administrator
+    default: admin
+    optional: true
+  ADMIN_PASSWORD:
+    kind: input
+    ask: Password of the first administrator, at least 8 characters with a capital, a number and a sign
+    secret: true
+  APP_URL:
+    kind: given
+    from: address
